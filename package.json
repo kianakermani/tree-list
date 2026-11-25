@@ -1,0 +1,8 @@
+{
+  "name": "react-list",
+  "version": "0.1.0",
+  "description": "A lightweight, extensible list and tree component library for React",
+  "private": true,
+  "type": "module",
+  "keywords": ["react", "list", "tree-view"]
+}
