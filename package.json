@@ -1,8 +1,8 @@
 {
-  "name": "react-list",
+  "name": "tree-list",
   "version": "0.1.0",
-  "description": "A lightweight, extensible list and tree component library for React",
+  "description": "A framework-agnostic TypeScript library for hierarchical tree data",
   "private": true,
   "type": "module",
-  "keywords": ["react", "list", "tree-view"]
+  "keywords": ["typescript", "tree", "tree-view", "framework-agnostic"]
 }
