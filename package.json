@@ -1,8 +1,44 @@
 {
   "name": "tree-list",
   "version": "0.1.0",
-  "description": "A framework-agnostic TypeScript library for hierarchical tree data",
+  "description": "A framework-agnostic TypeScript tree view library",
   "private": true,
   "type": "module",
-  "keywords": ["typescript", "tree", "tree-view", "framework-agnostic"]
+  "keywords": [
+    "typescript",
+    "tree",
+    "tree-view",
+    "framework-agnostic"
+  ],
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/types/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/types/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/types/index.d.ts",
+        "default": "./dist/index.cjs"
+      }
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "clean": "node scripts/clean.mjs",
+    "dev": "tsc --watch --noEmit -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "build": "npm run clean && tsc -p tsconfig.build.json && esbuild src/index.ts --bundle --platform=neutral --target=es2022 --format=esm --outfile=dist/index.js && esbuild src/index.ts --bundle --platform=neutral --target=es2022 --format=cjs --outfile=dist/index.cjs",
+    "test": "vitest run --passWithNoTests",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
 }

@@ -4,3 +4,4 @@ coverage/
 .storybook/
 .DS_Store
 *.log
+*.tsbuildinfo
