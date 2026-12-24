@@ -12,18 +12,18 @@ import {
 } from './errors.js';
 import { TreeListReader } from './read-api.js';
 import { Subscriptions } from './subscriptions.js';
-import type { TreeModel } from './tree-model.js';
+import { orderTreeIds, type TreeModel } from './tree-model.js';
 
 /** Expansion state and operations over the same model used by the readers. */
 export class TreeListExpansion<TItem> extends TreeListReader<TItem> {
   private readonly controlled: boolean;
-  private readonly initialIds: Set<TreeListItemId>;
+  protected readonly initialIds: Set<TreeListItemId>;
   private expanded: Set<TreeListItemId>;
   private readonly subscriptions = new Subscriptions();
   private readonly onChange: TreeListExpansionOptions<TItem>['onExpandedIdsChange'];
 
   constructor(
-    private readonly expansionModel: TreeModel<TItem>,
+    protected readonly expansionModel: TreeModel<TItem>,
     options: TreeListExpansionOptions<TItem> = {},
   ) {
     super(expansionModel);
@@ -55,21 +55,7 @@ export class TreeListExpansion<TItem> extends TreeListReader<TItem> {
   }
 
   private orderedIds(ids: ReadonlySet<TreeListItemId>): TreeListItemId[] {
-    const ordered: TreeListItemId[] = [];
-    const stack = [...this.expansionModel.rootIds].reverse();
-    while (stack.length > 0) {
-      const id = stack.pop()!;
-      const node = this.expansionModel.nodes.get(id)!;
-      if (ids.has(id)) ordered.push(id);
-      for (let index = node.childIds.length - 1; index >= 0; index--) {
-        stack.push(node.childIds[index]!);
-      }
-    }
-    // Controlled IDs for removed initial items retain their input order.
-    for (const id of ids) {
-      if (!this.expansionModel.nodes.has(id)) ordered.push(id);
-    }
-    return ordered;
+    return orderTreeIds(this.expansionModel, ids);
   }
 
   /** Returns a copy for inclusion in the eventual state snapshot. */
@@ -90,6 +76,18 @@ export class TreeListExpansion<TItem> extends TreeListReader<TItem> {
     return this.subscriptions.subscribe(listener);
   }
 
+  protected publish(callback?: () => void): void {
+    const errors: unknown[] = [];
+    if (callback) {
+      try { callback(); } catch (error) { errors.push(error); }
+    }
+    const subscriberErrors = this.subscriptions.notify();
+    if (subscriberErrors.length > 0) {
+      throw new AggregateError([...errors, ...subscriberErrors], 'State notification failed.');
+    }
+    if (errors.length > 0) throw errors[0];
+  }
+
   private change(itemId: TreeListItemId, expanded: boolean): void {
     const node = this.expansionModel.nodes.get(itemId);
     if (!node) throw new ItemNotFoundError(`Item not found: ${itemId}.`);
@@ -105,19 +103,12 @@ export class TreeListExpansion<TItem> extends TreeListReader<TItem> {
       expanded,
     };
 
-    if (!this.controlled) this.expanded = next;
-    const callbackErrors: unknown[] = [];
-    try {
+    if (this.controlled) {
       this.onChange?.(event);
-    } catch (error) {
-      callbackErrors.push(error);
+    } else {
+      this.expanded = next;
+      this.publish(() => this.onChange?.(event));
     }
-
-    const subscriberErrors = this.controlled ? [] : this.subscriptions.notify();
-    if (subscriberErrors.length > 0) {
-      throw new AggregateError([...callbackErrors, ...subscriberErrors], 'Expansion notification failed.');
-    }
-    if (callbackErrors.length > 0) throw callbackErrors[0];
   }
 
   expandItem(itemId: TreeListItemId): void {
@@ -135,20 +126,24 @@ export class TreeListExpansion<TItem> extends TreeListReader<TItem> {
     if ('selectedIds' in state) {
       throw new InvalidOperationError('Selection is not controlled by this expansion state.');
     }
-    if (!('expandedIds' in state)) return;
+    const next = this.prepareExpansionUpdate(state);
+    if (next && this.commitExpansionUpdate(next)) this.publish();
+  }
+
+  protected prepareExpansionUpdate(state: TreeListControlledState): Set<TreeListItemId> | undefined {
+    if (!('expandedIds' in state)) return undefined;
     if (!this.controlled) {
       throw new InvalidOperationError('Expansion is uncontrolled.');
     }
-    const next = this.validateIds(state.expandedIds!, false);
+    return this.validateIds(state.expandedIds!, false);
+  }
+
+  protected commitExpansionUpdate(next: Set<TreeListItemId>): boolean {
     const previousIds = this.orderedIds(this.expanded);
     const nextIds = this.orderedIds(next);
     const unchanged = previousIds.length === nextIds.length &&
       previousIds.every((id, index) => id === nextIds[index] || Object.is(id, nextIds[index]));
     this.expanded = next;
-    if (unchanged) return;
-    const errors = this.subscriptions.notify();
-    if (errors.length > 0) {
-      throw new AggregateError(errors, 'Expansion notification failed.');
-    }
+    return !unchanged;
   }
 }

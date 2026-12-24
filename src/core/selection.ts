@@ -1,0 +1,183 @@
+import type { DeepReadonly } from '../types/read-api.js';
+import type { TreeListSelectionChange, TreeListStateOptions } from '../types/selection.js';
+import type { TreeListItemId } from '../types/tree-data.js';
+import { ConfigurationError, InvalidOperationError, ItemNotFoundError } from './errors.js';
+import { orderTreeIds, type TreeModel } from './tree-model.js';
+
+type SelectionMode = 'none' | 'independent' | 'cascade' | 'tree' | 'siblings';
+
+function selectionMode(value: unknown): SelectionMode {
+  if (value === undefined) return 'independent';
+  if (value === false || value === null || value === '') return 'none';
+  if (typeof value !== 'object' || value === null) {
+    throw new ConfigurationError('Invalid selection option.');
+  }
+  const option = value as { type?: unknown; mode?: unknown; scope?: unknown };
+  if (option.type === 'checkbox') {
+    if (option.mode === undefined || option.mode === 'independent') return 'independent';
+    if (option.mode === 'cascade') return 'cascade';
+  }
+  if (option.type === 'radio') {
+    if (option.scope === undefined || option.scope === 'tree') return 'tree';
+    if (option.scope === 'siblings') return 'siblings';
+  }
+  throw new ConfigurationError('Invalid selection option.');
+}
+
+type SelectionProposal<TItem> = {
+  ids: Set<TreeListItemId>;
+  event: TreeListSelectionChange<TItem>;
+};
+
+/** Selection rules and state, shared by controlled and uncontrolled operations. */
+export class Selection<TItem> {
+  readonly controlled: boolean;
+  private readonly mode: SelectionMode;
+  private readonly isDisabled: (item: TItem) => boolean;
+  private readonly onChange: TreeListStateOptions<TItem>['onSelectedIdsChange'];
+  private selected: Set<TreeListItemId>;
+
+  constructor(
+    private readonly model: TreeModel<TItem>,
+    private readonly initialIds: ReadonlySet<TreeListItemId>,
+    options: TreeListStateOptions<TItem>,
+  ) {
+    this.mode = selectionMode(options.selection);
+    this.controlled = options.selectedIds !== undefined;
+    if (this.controlled && options.defaultSelectedIds !== undefined) {
+      throw new ConfigurationError('selectedIds and defaultSelectedIds cannot be combined.');
+    }
+    if (this.mode === 'none' && (this.controlled || options.defaultSelectedIds !== undefined)) {
+      throw new ConfigurationError('Selection IDs cannot be provided when selection is disabled.');
+    }
+    if (options.isItemDisabled !== undefined && typeof options.isItemDisabled !== 'function') {
+      throw new ConfigurationError('isItemDisabled must be a function.');
+    }
+    if (options.onSelectedIdsChange !== undefined && typeof options.onSelectedIdsChange !== 'function') {
+      throw new ConfigurationError('onSelectedIdsChange must be a function.');
+    }
+    this.isDisabled = options.isItemDisabled ?? (() => false);
+    this.onChange = options.onSelectedIdsChange;
+    const initial = options.selectedIds !== undefined
+      ? options.selectedIds
+      : options.defaultSelectedIds !== undefined ? options.defaultSelectedIds : [];
+    this.selected = this.validateIds(initial, true);
+    if (!this.controlled && this.mode === 'cascade') {
+      const expanded = new Set<TreeListItemId>();
+      for (const id of this.selected) this.visitCascade(id, (child) => expanded.add(child));
+      this.selected = expanded;
+    }
+  }
+
+  private validateIds(ids: readonly TreeListItemId[], initial: boolean): Set<TreeListItemId> {
+    if (!Array.isArray(ids)) throw new ConfigurationError('Selected IDs must be an array.');
+    for (const id of ids) {
+      if (!this.model.nodes.has(id) && (initial || !this.initialIds.has(id))) {
+        throw new ConfigurationError(`Unknown selected ID: ${id}.`);
+      }
+    }
+    const result = new Set(ids);
+    if (this.mode === 'tree' && result.size > 1) {
+      throw new ConfigurationError('Radio state accepts at most one supplied selected ID.');
+    }
+    if (this.mode === 'siblings') {
+      const parents = new Set<TreeListItemId | null>();
+      for (const id of result) {
+        const node = this.model.nodes.get(id);
+        // Stale IDs have no current sibling group.
+        if (!node) continue;
+        if (parents.has(node.parentId)) {
+          throw new ConfigurationError('Radio state accepts at most one selected ID per sibling group.');
+        }
+        parents.add(node.parentId);
+      }
+    }
+    return result;
+  }
+
+  private visitCascade(id: TreeListItemId, visit: (id: TreeListItemId) => void): void {
+    const stack = [id];
+    while (stack.length > 0) {
+      const current = stack.pop()!;
+      const node = this.model.nodes.get(current)!;
+      if (this.isDisabled(node.item)) continue;
+      visit(current);
+      for (let index = node.childIds.length - 1; index >= 0; index--) {
+        stack.push(node.childIds[index]!);
+      }
+    }
+  }
+
+  ids(): readonly TreeListItemId[] {
+    return orderTreeIds(this.model, this.selected);
+  }
+
+  items(): readonly DeepReadonly<TItem>[] {
+    const items: DeepReadonly<TItem>[] = [];
+    for (const id of this.ids()) {
+      const node = this.model.nodes.get(id);
+      if (node) items.push(node.item as DeepReadonly<TItem>);
+    }
+    return items;
+  }
+
+  propose(id: TreeListItemId, select: boolean): SelectionProposal<TItem> | undefined {
+    const node = this.model.nodes.get(id);
+    if (!node) throw new ItemNotFoundError(`Item not found: ${id}.`);
+    if (this.mode === 'none') return undefined;
+    const radio = this.mode === 'tree' || this.mode === 'siblings';
+    const radioDeselect = radio && !select && this.selected.has(id);
+    if (this.mode !== 'cascade' && !radioDeselect && this.isDisabled(node.item)) return undefined;
+
+    const next = new Set(this.selected);
+    const apply = (target: TreeListItemId) => {
+      if (select) next.add(target);
+      else next.delete(target);
+    };
+    if (this.mode === 'cascade') {
+      this.visitCascade(id, apply);
+    } else if (radio && select) {
+      if (next.has(id)) return undefined;
+      for (const previous of next) {
+        const previousNode = this.model.nodes.get(previous);
+        const sameParent = previousNode &&
+          (previousNode.parentId === node.parentId || Object.is(previousNode.parentId, node.parentId));
+        if (this.mode === 'tree' || !previousNode || sameParent) next.delete(previous);
+      }
+      next.add(id);
+    } else {
+      apply(id);
+    }
+    const added = new Set([...next].filter((value) => !this.selected.has(value)));
+    const removed = new Set([...this.selected].filter((value) => !next.has(value)));
+    if (added.size === 0 && removed.size === 0) return undefined;
+    return {
+      ids: next,
+      event: {
+        selectedIds: orderTreeIds(this.model, next),
+        addedIds: orderTreeIds(this.model, added),
+        removedIds: orderTreeIds(this.model, removed),
+        itemId: id,
+        item: node.item as DeepReadonly<TItem>,
+      },
+    };
+  }
+
+  emit(event: TreeListSelectionChange<TItem>): void {
+    this.onChange?.(event);
+  }
+
+  commit(ids: Set<TreeListItemId>): boolean {
+    const before = this.ids();
+    const after = orderTreeIds(this.model, ids);
+    const changed = before.length !== after.length ||
+      before.some((id, index) => id !== after[index] && !Object.is(id, after[index]));
+    this.selected = ids;
+    return changed;
+  }
+
+  prepareControlled(ids: readonly TreeListItemId[]): Set<TreeListItemId> {
+    if (!this.controlled) throw new InvalidOperationError('Selection is uncontrolled.');
+    return this.validateIds(ids, false);
+  }
+}

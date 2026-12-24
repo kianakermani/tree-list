@@ -1,7 +1,5 @@
 # Tree List — طراحی API عمومی نسخهٔ اول
 
-**وضعیت:** مرجع طراحی پیشنهادی برای نسخهٔ اول. API در این مرحله مستند شده و در سورس پیاده‌سازی یا export نشده است.
-
 ## ۱. هدف و دامنه
 
 Tree List یک کتابخانهٔ TypeScript برای نمایش و مدیریت داده‌های سلسله‌مراتبی به‌شکل Tree View است. هدف ساخت Generic List، Grid یا File Explorer نیست.
@@ -69,7 +67,7 @@ type FlatDataOptions<TItem> = {
 };
 ```
 
-تعریف `getParentId` حالت Flat را فعال می‌کند. استفادهٔ هم‌زمان از `getParentId` و `getChildren` نامعتبر است. Root یک والد مجازی است؛ `rootId` پیش‌فرض `-1` است و نباید با ID واقعی آیتمی برابر باشد. `null`، `undefined` و `rootId` همگی والد Root را نشان می‌دهند. در ingest اولیه، `getParentId(item)` مرجع تعیین و اعتبارسنجی parent هر آیتم است؛ parent ناموجود خطاست و به Root تبدیل نمی‌شود. پس از ingest، رابطهٔ داخلی Core مرجع عملیات و getterهاست؛ Core فیلد parent آیتم‌های برنامه را برای بازنویسی رابطه تغییر نمی‌دهد. اگر برنامه فیلد parent جداگانه‌ای نگه می‌دارد، همگام‌سازی آن با `addItem` و `moveItem` بر عهدهٔ برنامه است.
+تعریف `getParentId` حالت Flat را فعال می‌کند. استفادهٔ هم‌زمان از `getParentId` و accessor ورودی `getChildren` نامعتبر است. Root یک والد مجازی است؛ `rootId` پیش‌فرض `-1` است و نباید با ID واقعی آیتمی برابر باشد. `null`، `undefined` و `rootId` همگی والد Root را نشان می‌دهند. در ingest اولیه، `getParentId(item)` مرجع تعیین و اعتبارسنجی parent هر آیتم است؛ parent ناموجود خطاست و به Root تبدیل نمی‌شود. پس از ingest، رابطهٔ داخلی Core مرجع عملیات و getterهاست؛ Core فیلد parent آیتم‌های برنامه را برای بازنویسی رابطه تغییر نمی‌دهد. اگر برنامه فیلد parent جداگانه‌ای نگه می‌دارد، همگام‌سازی آن با `addItem` و `moveItem` بر عهدهٔ برنامه است.
 
 ترتیب هر گروه از خواهر/برادرها با ترتیب آرایهٔ ورودی تعیین می‌شود، حتی اگر آیتم فرزند پیش از والد آمده باشد. در ورودی اولیه، ID تکراری، self-parenting و هر circular reference با خطای مشخص رد می‌شوند.
 
@@ -117,14 +115,14 @@ export interface TreeListStateOptions<TItem> {
 ```
 
 - حذف `selection` یعنی Checkbox/Independent. `selection: false` انتخاب را خاموش می‌کند.
-- در Radio، scope پیش‌فرض `tree` است؛ `siblings` جایگزین آن است.
-- در Radio، بیش از یک ID اولیه در `selectedIds` یا `defaultSelectedIds` خطای `ConfigurationError` است.
+- در Radio، scope پیش‌فرض `tree` است و حداکثر یک آیتم در کل درخت انتخاب می‌شود. در `siblings`، هر گروه با parent مشترک حداکثر یک انتخاب دارد. گروه‌های متفاوت، حتی در یک سطح، می‌توانند هم‌زمان انتخاب داشته باشند. آیتم‌های Root یک گروه‌اند.
+- در اعتبارسنجی اولیهٔ `selectedIds` و `defaultSelectedIds`، بیش از یک ID در محدودهٔ `tree` یا بیش از یک ID با parent مشترک در محدودهٔ `siblings` خطای `ConfigurationError` است.
 - ارائهٔ هم‌زمان `selectedIds` و `defaultSelectedIds` خطای `ConfigurationError` است.
 - ترکیب `selection: false` با `selectedIds` یا `defaultSelectedIds` نامعتبر است.
 - هر ID در `selectedIds` یا `defaultSelectedIds` که هنگام ساخت در دادهٔ اولیه موجود نباشد، خطای `ConfigurationError` می‌دهد.
 - هر ID در `expandedIds` یا `defaultExpandedIds` که هنگام ساخت در دادهٔ اولیه موجود نباشد نیز خطای `ConfigurationError` می‌دهد.
-- مقادیر runtime برابر `null` یا رشتهٔ خالی مانند selection غیرفعال تلقی می‌شوند؛ مقادیر نامعتبر دیگر `ConfigurationError` می‌دهند.
 - `isItemDisabled` در نبود callback برای همهٔ آیتم‌ها false است.
+- Disabled بودن آیتم به‌تنهایی باعث نامعتبر شدن ID آن در `selectedIds` یا `defaultSelectedIds` نمی‌شود. در Checkbox/Independent و Radio، انتخاب اولیهٔ صریح آن آیتم پذیرفته می‌شود؛ Disabled بودن مانع تغییر مستقیم انتخاب از طریق عملیات runtime است. در Checkbox/Cascade، انتخاب اولیه طبق قواعد Cascade اعمال می‌شود و از نود Disabled و تمام زیر‌درخت آن عبور نمی‌کند.
 
 ### قواعد Selection
 
@@ -132,9 +130,9 @@ export interface TreeListStateOptions<TItem> {
 - Checkbox/Cascade فقط از والد به پایین اعمال می‌شود. انتخاب فرزند والد یا نیاکان را انتخاب نمی‌کند.
 - Cascade از نود Disabled و تمام زیر‌درخت آن عبور نمی‌کند. درخواست مستقیم select/deselect برای Disabled item بدون تغییر می‌ماند؛ استثنا، `deselectItem` برنامه‌ای برای انتخاب موجود در Radio است که می‌تواند selection آن را پاک کند.
 - تغییر Disabled به‌وسیلهٔ `updateItem` انتخاب موجود را پاک نمی‌کند؛ اگر آیتم دوباره Enabled شود، آن انتخاب قبلی حفظ است.
-- انتخاب Radio در scope `tree` انتخاب‌های دیگر در کل درخت را جایگزین می‌کند؛ در scope `siblings` فقط خواهر/برادرها را.
-- انتخاب یک آیتم واجدشرایط در Radio، هر selected ID قبلی را جایگزین می‌کند، از جمله ID stale مربوط به آیتم حذف‌شده؛ `removedIds` در callback آن IDها را هم گزارش می‌کند.
-- اگر آیتمی که در Radio mode از قبل انتخاب شده با `updateItem` Disabled شود، انتخاب فعلی آن حفظ می‌شود. انتخاب مستقیم دوبارهٔ آن Disabled item رد می‌شود، اما انتخاب آیتم واجدشرایط دیگری انتخاب قبلی را جایگزین می‌کند و `deselectItem` نیز می‌تواند انتخاب فعلی را صریحاً پاک کند.
+- `selectItem` در Radio با scope `tree` انتخاب قبلی در کل درخت را جایگزین می‌کند. در scope `siblings` فقط انتخاب قبلی همان parent جایگزین می‌شود و انتخاب گروه‌های دیگر حفظ می‌شود. IDهای stale مربوط به آیتم‌های حذف‌شده هنگام جایگزینی حذف و در `removedIds` گزارش می‌شوند.
+- `deselectItem` در Radio فقط انتخاب همان آیتم را پاک می‌کند. انتخاب آیتم‌های گروه‌های دیگر حفظ می‌شود.
+- اگر آیتمی که در Radio mode از قبل انتخاب شده با `updateItem` Disabled شود، انتخاب فعلی آن حفظ می‌شود. انتخاب مستقیم دوبارهٔ آن Disabled item رد می‌شود، اما انتخاب آیتم واجدشرایط دیگری در همان scope انتخاب قبلی را جایگزین می‌کند و `deselectItem` نیز می‌تواند انتخاب فعلی را صریحاً پاک کند.
 - کلیک UI روی Radio انتخاب‌شده آن را لغو نمی‌کند؛ `deselectItem` از طریق API می‌تواند selection را خالی کند.
 - نسخهٔ اول Indeterminate ندارد.
 - اگر والد پیش از Lazy Loading انتخاب Cascade شده باشد، فرزندان واجدشرایطی که بعداً بارگذاری می‌شوند انتخاب می‌شوند.
@@ -152,10 +150,11 @@ Selection و Expansion مستقل از هم Controlled می‌شوند:
 - در Controlled mode، عملیات Core/UI فقط درخواست را از callback اعلام می‌کند؛ Core آرایهٔ مالک را تغییر نمی‌دهد.
 - mode هر state در طول عمر instance ثابت است.
 - IDهای مقداردهی اولیه باید در دادهٔ اولیه وجود داشته باشند؛ پس از ساخت، IDهای کنترل‌شدهٔ آیتم‌هایی که حذف می‌شوند می‌توانند در آرایه بمانند و UI آن‌ها را نادیده می‌گیرد.
-- همین اعتبارسنجی اولیه برای `selectedIds`, `defaultSelectedIds`, `expandedIds` و `defaultExpandedIds` اعمال می‌شود. پس از ساخت، IDی که در درخت فعلی وجود دارد پذیرفته می‌شود؛ IDی که در دادهٔ اولیه وجود داشته ولی بعداً حذف شده می‌تواند به‌عنوان ID کنترل‌شدهٔ stale باقی بماند. IDی که نه در دادهٔ اولیه بوده و نه اکنون در درخت است، `ConfigurationError` می‌دهد. اعتبارسنجی Selection و Expansion مستقل است و در Radio حداکثر یک selected ID مجاز است.
+- همین اعتبارسنجی اولیه برای `selectedIds`, `defaultSelectedIds`, `expandedIds` و `defaultExpandedIds` اعمال می‌شود. پس از ساخت، IDی که در درخت فعلی وجود دارد پذیرفته می‌شود؛ IDی که در دادهٔ اولیه وجود داشته ولی بعداً حذف شده می‌تواند به‌عنوان ID کنترل‌شدهٔ stale باقی بماند. IDی که نه در دادهٔ اولیه بوده و نه اکنون در درخت است، `ConfigurationError` می‌دهد. اعتبارسنجی Selection و Expansion مستقل است.
 - `setControlledState` یک partial update است. فیلد حذف‌شده بدون تغییر می‌ماند؛ آرایهٔ خالی مقدار معتبر برای پاک‌کردن است.
 - `setControlledState` آرایه‌های ورودی را mutate نمی‌کند و callbackهای تغییر را دوباره اجرا نمی‌کند.
-- هر ID در فیلد ارسالی که اکنون در درخت هست معتبر است. IDی که در درخت اولیه وجود داشته ولی بعداً حذف شده می‌تواند stale باقی بماند و UI آن را نادیده می‌گیرد؛ IDی که نه در درخت اولیه بوده و نه اکنون وجود دارد `ConfigurationError` می‌دهد. این اعتبارسنجی برای selection و expansion جداگانه است و در Radio حداکثر یک selected ID (از جمله stale) مجاز است.
+- هر ID در فیلد ارسالی که اکنون در درخت هست معتبر است. IDی که در درخت اولیه وجود داشته ولی بعداً حذف شده می‌تواند stale باقی بماند و UI آن را نادیده می‌گیرد؛ IDی که نه در درخت اولیه بوده و نه اکنون وجود دارد `ConfigurationError` می‌دهد. این اعتبارسنجی برای selection و expansion جداگانه است.
+- در `setControlledState`، Radio با scope `tree` حداکثر یک selected ID، از جمله stale، می‌پذیرد. در `siblings`، آیتم‌های موجود بر اساس parent مشترک اعتبارسنجی می‌شوند و هر گروه حداکثر یک انتخاب می‌پذیرد. IDهای stale در درخت فعلی گروهی ندارند و طبق قاعدهٔ بالا معتبر می‌مانند. نقض محدودیت scope خطای `ConfigurationError` می‌دهد.
 - ارسال فیلدی که از ابتدا Uncontrolled بوده به `setControlledState`، `InvalidOperationError` می‌دهد.
 
 ```ts
@@ -249,7 +248,7 @@ export interface TreeList<TItem> {
 }
 ```
 
-`selectedIds` در callback، کل مجموعهٔ درخواستی پس از اعمال قواعد mode را می‌دهد؛ `addedIds` و `removedIds` delta همان عملیات‌اند. در Cascade چند ID می‌تواند در delta باشد. در Radio، جایگزینی selection قبلی نیز در `removedIds` می‌آید. ID ناموجود `ItemNotFoundError` می‌دهد. درخواست تغییر مستقیم آیتم Disabled بدون تغییر است و callback تغییر اجرا نمی‌شود؛ استثنا، `deselectItem` برنامه‌ای برای انتخاب موجود در Radio است. `selectItem` و `deselectItem` synchronous هستند: callback selection در همان فراخوانی، پس از commit اجرا می‌شود و خطای آن از همان متد به caller می‌رسد؛ selection commitشده rollback نمی‌شود.
+`selectedIds` در callback، کل مجموعهٔ درخواستی پس از اعمال قواعد mode را می‌دهد؛ `addedIds` و `removedIds` delta همان عملیات‌اند. در Cascade چند ID می‌تواند در delta باشد. در Radio با scope `siblings`، انتخاب گروه‌های دیگر در `selectedIds` حفظ می‌شود و در delta نمی‌آید. انتخاب قبلی جایگزین‌شده در `removedIds` می‌آید. ID ناموجود `ItemNotFoundError` می‌دهد. درخواست تغییر مستقیم آیتم Disabled بدون تغییر است و callback تغییر اجرا نمی‌شود؛ استثنا، `deselectItem` برنامه‌ای برای انتخاب موجود در Radio است. `selectItem` و `deselectItem` synchronous هستند: callback selection در همان فراخوانی، پس از commit اجرا می‌شود و خطای آن از همان متد به caller می‌رسد؛ selection commitشده rollback نمی‌شود.
 
 ## ۹. Lazy Loading
 
@@ -305,7 +304,7 @@ export interface TreeList<TItem> {
 رفتار بارگذاری:
 
 - وقتی effective expanded state یک نود lazy به true می‌رسد، اگر children آن unloaded باشد `loadChildren(item)` اجرا می‌شود؛ این شامل Expansion اولیه و پذیرش Controlled expansion هم هست.
-- Loader در هر دو data mode آرایهٔ فرزندان مستقیم parent درخواست‌شده را می‌دهد. در Nested mode، descendants توکار هر آیتم نیز طبق accessor و قواعد Nested data به‌صورت بازگشتی ingest می‌شوند. در Flat mode، Core فرزندان مستقیم برگشتی را به‌صورت داخلی به parent درخواست‌شده متصل می‌کند؛ فیلد parent آیتم‌ها برای این اتصال بازنویسی نمی‌شود و ممکن است با رابطهٔ داخلی تفاوت داشته باشد. Flat mode `getChildren` ندارد، پس descendants بیشتر باید از طریق بارگذاری همان parentهای داخلی دریافت شوند. نتیجهٔ موفق در ساختار داخلی cache می‌شود. objectهای مصرف‌کننده mutate نمی‌شوند.
+- Loader در هر دو data mode آرایهٔ فرزندان مستقیم parent درخواست‌شده را می‌دهد. در Nested mode، descendants توکار هر آیتم نیز طبق accessor و قواعد Nested data به‌صورت بازگشتی ingest می‌شوند. در Flat mode، Core فرزندان مستقیم برگشتی را به‌صورت داخلی به parent درخواست‌شده متصل می‌کند؛ فیلد parent آیتم‌ها برای این اتصال بازنویسی نمی‌شود و ممکن است با رابطهٔ داخلی تفاوت داشته باشد. در Flat mode، accessor ورودی `getChildren` وجود ندارد؛ بااین‌حال متد عمومی `tree.getChildren(parentId)` همچنان فرزندان رابطهٔ داخلی Core را برمی‌گرداند. descendants بیشتر باید از طریق بارگذاری همان parentهای داخلی دریافت شوند. نتیجهٔ موفق در ساختار داخلی cache می‌شود. objectهای مصرف‌کننده mutate نمی‌شوند.
 - از لحظهٔ ingest اولیه به بعد، ساختار داخلی Core مرجع رابطهٔ پدر/فرزند است. accessor تنظیمی `getChildren(item)` منبع live رابطه نیست؛ برای ingest اولیه/subtree جدید و validation candidate در `updateItem` به‌کار می‌رود. getter عمومی `tree.getChildren(parentId)` همیشه فرزندان مؤثر داخلی را می‌دهد.
 - ID تکراری، رابطهٔ داخلی نامعتبر، parent داخلی ناموجود، self-parenting، چرخه یا هر خطای ساختاری دیگر نتیجه را نامعتبر می‌کند؛ Promise با خطای validation رد می‌شود و بارگذاری هیچ تغییر جزئی در ساختار نمی‌گذارد. پس از اعتبارسنجی کامل، ساختار درخت و load state با هم به‌روز می‌شوند. در Flat mode، آیتم‌های مستقیم نتیجه به parent درخواست‌شده متصل‌اند حتی اگر accessor `getParentId(item)` از payload برنامه مقدار دیگری گزارش کند؛ این اختلاف خطا نیست، Core فیلدهای آیتم را تغییر نمی‌دهد و رابطهٔ داخلی معیار عملیات و getterهاست.
 - درخواست‌های هم‌زمان یک ID ادغام می‌شوند و همان Promise فعال را استفاده می‌کنند؛ نودهای متفاوت می‌توانند هم‌زمان بارگذاری شوند.
@@ -473,9 +472,9 @@ export class InvalidOperationError extends TreeListError {}
 ```
 
 | خطا | مفهوم و شرایط | نمونهٔ کاربرد |
-|---|---|
+|---|---|---|
 | `TreeListError` | Base class همهٔ خطاهای شناخته‌شدهٔ کتابخانه؛ برای catch عمومی. | `try { tree.getItem(id); } catch (error) { if (error instanceof TreeListError) { /* خطای کتابخانه */ } }` |
-| `ConfigurationError` | ترکیب optionها یا runtime value نامعتبر، از جمله selection نادرست، ارائهٔ هم‌زمان controlled و default IDs، ID اولیهٔ ناموجود در Selection یا Expansion، بیش از یک ID اولیه در Radio یا تداخل `rootId` با ID واقعی. | ساخت درخت با `selection: false` و `selectedIds` هم‌زمان. |
+| `ConfigurationError` | ترکیب optionها یا runtime value نامعتبر، از جمله selection نادرست، ارائهٔ هم‌زمان controlled و default IDs، ID اولیهٔ ناموجود در Selection یا Expansion، بیش از یک انتخاب در scope مربوط به Radio یا تداخل `rootId` با ID واقعی. | ساخت درخت با `selection: false` و `selectedIds` هم‌زمان. |
 | `DuplicateIdError` | ID آیتم تکراری در construction، add یا نتیجهٔ Lazy Load. | `tree.addItem({ id: existingId, name: 'Duplicate' });` |
 | `ItemNotFoundError` | متدی که وجود آیتم لازم دارد با ID ناموجود فراخوانی شده است. | `tree.removeItem(missingId);` |
 | `InvalidParentError` | parent لازم وجود ندارد یا برای ساختار موردنظر مجاز نیست. | `tree.addItem(item, missingParentId);` |
@@ -736,6 +735,43 @@ const ordered = flatTree.getAllItems();
 const roots = flatTree.getChildren(null) ?? [];
 ```
 
+### Radio با scope برابر siblings
+
+```ts
+interface RadioItem {
+  id: string;
+  children?: readonly RadioItem[];
+}
+
+const items: readonly RadioItem[] = [
+  { id: 'p1', children: [{ id: 'a' }, { id: 'b' }] },
+  { id: 'p2', children: [{ id: 'c' }, { id: 'd' }] },
+];
+
+let requestedIds: readonly TreeListItemId[] = [];
+const radio = createTreeList<RadioItem>({
+  items,
+  getItemId: (item) => item.id,
+  selection: { type: 'radio', scope: 'siblings' },
+  selectedIds: ['a', 'c'],
+  onSelectedIdsChange: ({ selectedIds }) => { requestedIds = selectedIds; },
+});
+
+radio.selectItem('b');
+// requestedIds برابر ['b', 'c'] است.
+// در callback مربوط به selectItem:
+// addedIds برابر ['b'] و removedIds برابر ['a'] است.
+
+radio.setControlledState({ selectedIds: requestedIds });
+// وضعیت Controlled با مقدار درخواستی هماهنگ می‌شود.
+// callback دیگری اجرا نمی‌شود.
+
+radio.setControlledState({ selectedIds: ['a', 'b'] });
+// خطای ConfigurationError؛ چون a و b هم‌گروه هستند.
+```
+
+همین قاعده برای `defaultSelectedIds` نیز برقرار است. انتخاب `a` و `c` معتبر است، زیرا parent مشترک ندارند.
+
 ### Controlled state
 
 ```ts
@@ -800,7 +836,7 @@ Search، Filtering، Indeterminate State، Drag & Drop، Virtualization، List/G
 ### تصمیم‌های تثبیت‌شده
 
 - Tree View تنها محصول این package است.
-- Nested Data روش پیش‌فرض است؛ Flat با `getParentId` فعال می‌شود و با `getChildren` جمع نمی‌شود.
+- Nested Data روش پیش‌فرض است؛ Flat با `getParentId` فعال می‌شود و با accessor ورودی `getChildren` جمع نمی‌شود.
 - `TreeListState` فقط state تعاملی و load state را نگه می‌دارد؛ ساختار از getterها خوانده می‌شود.
 - Root-level با `getParentId(id) === null` شناخته می‌شود؛ `isRoot` جدا لازم نیست.
 - `getChildren(null)` روش مشترک دریافت فرزندان مستقیم Root در هر دو data mode است؛ `rootId` فقط برای تفسیر ورودی Flat است.
@@ -814,5 +850,5 @@ Search، Filtering، Indeterminate State، Drag & Drop، Virtualization، List/G
 - Notificationهای `subscribe` از snapshot listenerهای ابتدای dispatch استفاده می‌کنند؛ unsubscribe حین dispatch فقط برای notification بعدی اعمال می‌شود. تمام listenerهای snapshot اجرا می‌شوند و خطاهایشان پس از dispatch در یک `AggregateError` به caller می‌رسند، بدون rollback.
 - در خطای Loader یا validation، `onChildrenLoadError` خطای جداگانه‌ای ایجاد نمی‌کند که Promise اصلی را عوض کند؛ Promise با خطای اصلی reject می‌شود و زیر‌درخت قبلی حفظ می‌شود.
 - UI و DOM types فقط در subpath UI هستند؛ Core framework و DOM-free می‌ماند.
-
-هیچ‌یک از قراردادها در `src/index.ts` پیاده‌سازی یا صادر نشده‌اند.
+- در Radio با scope برابر `siblings`، هر گروه از آیتم‌های هم‌والد حداکثر یک انتخاب دارد و گروه‌های متفاوت می‌توانند هم‌زمان انتخاب داشته باشند.
+- Disabled بودن مانع تغییر مستقیم selection در runtime است، اما انتخاب اولیهٔ صریح در Checkbox/Independent و Radio معتبر است؛ در Checkbox/Cascade، نود Disabled و زیر‌درخت آن از گسترش انتخاب اولیه مستثنا هستند.

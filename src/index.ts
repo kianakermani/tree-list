@@ -8,6 +8,11 @@ export type {
 } from './types/tree-data.js';
 export type { DeepReadonly, TreeListTraversalCallback } from './types/read-api.js';
 export type { TreeListControlledState, TreeListExpansionChange } from './types/expansion.js';
+export type {
+  TreeSelectionOptions,
+  TreeListSelectionChange,
+  TreeListStateOptions,
+} from './types/selection.js';
 export type { TreeListState, TreeListChildrenLoadState } from './types/state.js';
 export {
   TreeListError,

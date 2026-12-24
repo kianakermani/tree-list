@@ -1,12 +1,12 @@
-import type { TreeListExpansionOptions } from '../types/expansion.js';
+import type { TreeListStateOptions } from '../types/selection.js';
 import type { TreeListDataOptions } from '../types/tree-data.js';
-import { TreeListExpansion } from './expansion.js';
+import { TreeListCore } from './tree-list-core.js';
 import { buildTreeModel } from './tree-model.js';
 
-export type TreeListOptions<TItem> = TreeListDataOptions<TItem> & TreeListExpansionOptions<TItem>;
+export type TreeListOptions<TItem> = TreeListDataOptions<TItem> & TreeListStateOptions<TItem>;
 
 /** Public operations available in the current Core implementation. */
-export type TreeList<TItem> = Pick<TreeListExpansion<TItem>,
+export type TreeList<TItem> = Pick<TreeListCore<TItem>,
   | 'getState'
   | 'getItem'
   | 'getChildren'
@@ -16,13 +16,16 @@ export type TreeList<TItem> = Pick<TreeListExpansion<TItem>,
   | 'getDescendants'
   | 'getSiblings'
   | 'getDepth'
+  | 'getSelectedItems'
   | 'traverse'
   | 'expandItem'
   | 'collapseItem'
+  | 'selectItem'
+  | 'deselectItem'
   | 'setControlledState'
   | 'subscribe'
 >;
 
 export function createTreeList<TItem>(options: TreeListOptions<TItem>): TreeList<TItem> {
-  return new TreeListExpansion(buildTreeModel(options), options);
+  return new TreeListCore(buildTreeModel(options), options);
 }

@@ -21,6 +21,27 @@ export interface TreeModel<TItem> {
   readonly rootIds: TreeListItemId[];
 }
 
+/** Orders present IDs by tree position and appends stale IDs in input order. */
+export function orderTreeIds<TItem>(
+  model: TreeModel<TItem>,
+  ids: ReadonlySet<TreeListItemId>,
+): TreeListItemId[] {
+  const ordered: TreeListItemId[] = [];
+  const stack = [...model.rootIds].reverse();
+  while (stack.length > 0) {
+    const id = stack.pop()!;
+    const node = model.nodes.get(id)!;
+    if (ids.has(id)) ordered.push(id);
+    for (let index = node.childIds.length - 1; index >= 0; index--) {
+      stack.push(node.childIds[index]!);
+    }
+  }
+  for (const id of ids) {
+    if (!model.nodes.has(id)) ordered.push(id);
+  }
+  return ordered;
+}
+
 function isItemId(value: unknown): value is TreeListItemId {
   return typeof value === 'string' || typeof value === 'number';
 }
