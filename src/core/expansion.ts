@@ -19,14 +19,16 @@ export class TreeListExpansion<TItem> extends TreeListReader<TItem> {
   private readonly controlled: boolean;
   protected readonly initialIds: Set<TreeListItemId>;
   private expanded: Set<TreeListItemId>;
-  private readonly subscriptions = new Subscriptions();
+  private readonly subscriptions: Subscriptions;
   private readonly onChange: TreeListExpansionOptions<TItem>['onExpandedIdsChange'];
 
   constructor(
     protected readonly expansionModel: TreeModel<TItem>,
     options: TreeListExpansionOptions<TItem> = {},
+    onAsyncSubscriberError?: (error: AggregateError) => void,
   ) {
     super(expansionModel);
+    this.subscriptions = new Subscriptions(onAsyncSubscriberError);
     if (options.expandedIds !== undefined && options.defaultExpandedIds !== undefined) {
       throw new ConfigurationError('expandedIds and defaultExpandedIds cannot be combined.');
     }
@@ -86,6 +88,11 @@ export class TreeListExpansion<TItem> extends TreeListReader<TItem> {
       throw new AggregateError([...errors, ...subscriberErrors], 'State notification failed.');
     }
     if (errors.length > 0) throw errors[0];
+  }
+
+  /** For notifications following an asynchronous operation's commit. */
+  protected publishAsync(): void {
+    this.subscriptions.notifyAsync();
   }
 
   private change(itemId: TreeListItemId, expanded: boolean): void {

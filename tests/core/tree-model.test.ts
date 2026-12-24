@@ -5,7 +5,7 @@ import {
   DuplicateIdError,
   InvalidParentError,
 } from '../../src/core/errors.js';
-import { buildTreeModel } from '../../src/core/tree-model.js';
+import { buildTreeModel, hasNodeIdentity } from '../../src/core/tree-model.js';
 import type { TreeListDataOptions } from '../../src/types/tree-data.js';
 
 interface Item {
@@ -22,6 +22,64 @@ const getItemId = (item: { id: string }) => item.id;
 const getParentId = (item: FlatItem) => item.parent;
 
 describe('buildTreeModel', () => {
+  it('preserves explicit empty and uninitialized nested children internally', () => {
+    const items = Object.freeze([
+      Object.freeze({ id: 'empty', children: Object.freeze([]) }),
+      Object.freeze({ id: 'unloaded', children: undefined }),
+      Object.freeze({ id: 'omitted' }),
+    ]);
+    const model = buildTreeModel({
+      items,
+      getItemId,
+    });
+    expect(model.nodes.get('empty')?.childrenInitialized).toBe(true);
+    expect(model.nodes.get('unloaded')?.childrenInitialized).toBe(false);
+    expect(model.nodes.get('omitted')?.childrenInitialized).toBe(false);
+    expect(model.nodes.get('empty')?.childIds).toEqual([]);
+    expect(model.nodes.get('unloaded')?.childIds).toEqual([]);
+    expect(model.nodes.get('empty')?.item).toBe(items[0]);
+    expect(model.nodes.get('unloaded')?.item).toBe(items[1]);
+  });
+
+  it('preserves initialization from a custom nested accessor', () => {
+    interface CustomItem { id: string; kids?: readonly CustomItem[] }
+    const model = buildTreeModel<CustomItem>({
+      items: [{ id: 'empty', kids: [] }, { id: 'unloaded' }],
+      getItemId,
+      getChildren: (item) => item.kids,
+    });
+    expect(model.nodes.get('empty')?.childrenInitialized).toBe(true);
+    expect(model.nodes.get('unloaded')?.childrenInitialized).toBe(false);
+  });
+
+  it('tracks known flat relationships without reading nested children', () => {
+    const model = buildTreeModel({
+      items: [
+        { id: 'child', parent: 'root', children: [{ id: 'ignored' }] },
+        { id: 'root', parent: null, children: [] },
+        { id: 'other', parent: null, children: [] },
+      ],
+      getItemId,
+      getParentId: (item) => item.parent,
+    });
+    expect(model.nodes.get('root')?.childrenInitialized).toBe(true);
+    expect(model.nodes.get('root')?.childIds).toEqual(['child']);
+    expect(model.nodes.get('other')?.childrenInitialized).toBe(false);
+    expect(model.nodes.has('ignored')).toBe(false);
+  });
+
+  it('keeps identity stable and distinguishes new instances with the same ID', () => {
+    const options = { items: [{ id: 'a' }], getItemId, getChildren: () => undefined };
+    const first = buildTreeModel(options);
+    const second = buildTreeModel(options);
+    const identity = first.nodes.get('a')!.identity;
+    expect(first.nodes.get('a')!.identity).toBe(identity);
+    expect(hasNodeIdentity(first, 'a', identity)).toBe(true);
+    expect(hasNodeIdentity(second, 'a', identity)).toBe(false);
+    expect(second.nodes.get('a')!.identity).not.toBe(identity);
+    expect(hasNodeIdentity(first, 'missing', identity)).toBe(false);
+  });
+
   it('builds nested relationships in order without changing input references', () => {
     const leaf = Object.freeze({ id: 'leaf' });
     const children = Object.freeze([leaf, Object.freeze({ id: 'second' })]);

@@ -16,6 +16,8 @@ export interface TreeListSelectionChange<TItem> {
 }
 
 export interface TreeListStateOptions<TItem> extends TreeListExpansionOptions<TItem> {
+  /** Reports asynchronous subscriber failures. Defaults to console.error. */
+  onAsyncSubscriberError?: (error: AggregateError) => void;
   selection?: TreeSelectionOptions;
   isItemDisabled?: (item: TItem) => boolean;
   defaultSelectedIds?: readonly TreeListItemId[];

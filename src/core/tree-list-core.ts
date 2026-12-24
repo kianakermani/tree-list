@@ -11,7 +11,7 @@ export class TreeListCore<TItem> extends TreeListExpansion<TItem> {
   private readonly selection: Selection<TItem>;
 
   constructor(model: TreeModel<TItem>, options: TreeListStateOptions<TItem>) {
-    super(model, options);
+    super(model, options, options.onAsyncSubscriberError);
     this.selection = new Selection(model, this.initialIds, options);
   }
 

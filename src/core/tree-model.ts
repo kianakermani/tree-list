@@ -11,14 +11,25 @@ import {
 
 interface TreeNode<TItem> {
   readonly id: TreeListItemId;
+  readonly identity: symbol;
   readonly item: TItem;
   readonly parentId: TreeListItemId | null;
   readonly childIds: TreeListItemId[];
+  childrenInitialized: boolean;
 }
 
 export interface TreeModel<TItem> {
   readonly nodes: Map<TreeListItemId, TreeNode<TItem>>;
   readonly rootIds: TreeListItemId[];
+}
+
+/** Checks the node instance, including when a public ID has been reused. */
+export function hasNodeIdentity<TItem>(
+  model: TreeModel<TItem>,
+  id: TreeListItemId,
+  identity: symbol,
+): boolean {
+  return model.nodes.get(id)?.identity === identity;
 }
 
 /** Orders present IDs by tree position and appends stale IDs in input order. */
@@ -64,13 +75,13 @@ function readId<TItem>(
 function readChildren<TItem>(
   item: TItem,
   getChildren: ((item: TItem) => readonly TItem[] | undefined) | undefined,
-): readonly TItem[] {
+): readonly TItem[] | undefined {
   const children: unknown = getChildren
     ? getChildren(item)
     : item !== null && typeof item === 'object'
       ? (item as { children?: unknown }).children
       : undefined;
-  if (children === undefined) return [];
+  if (children === undefined) return undefined;
   if (!Array.isArray(children)) {
     throw new ConfigurationError('Children must be an array or undefined.');
   }
@@ -106,20 +117,24 @@ function buildNestedModel<TItem>(
     if (nodes.has(id)) {
       throw new DuplicateIdError(`Duplicate item ID: ${id}.`);
     }
+    const children = readChildren(entry.item, options.getChildren);
     const node: TreeNode<TItem> = {
       id,
+      identity: Symbol(),
       item: entry.item,
       parentId: entry.parent?.id ?? null,
       childIds: [],
+      childrenInitialized: children !== undefined,
     };
     nodes.set(id, node);
     (entry.parent?.childIds ?? rootIds).push(id);
     ancestors.add(id);
     stack.push({ kind: 'leave', id });
 
-    const children = readChildren(entry.item, options.getChildren);
-    for (let index = children.length - 1; index >= 0; index--) {
-      stack.push({ kind: 'visit', item: children[index]!, parent: node });
+    if (children) {
+      for (let index = children.length - 1; index >= 0; index--) {
+        stack.push({ kind: 'visit', item: children[index]!, parent: node });
+      }
     }
   }
   return { nodes, rootIds };
@@ -152,7 +167,8 @@ function buildFlatModel<TItem>(
     if (parentId !== null && sameId(id, parentId)) {
       throw new CircularReferenceError(`Item ${id} is its own parent.`);
     }
-    nodes.set(id, { id, item, parentId, childIds: [] });
+    // Flat data has no explicit empty children collection.
+    nodes.set(id, { id, identity: Symbol(), item, parentId, childIds: [], childrenInitialized: false });
   }
 
   for (const node of nodes.values()) {
@@ -164,6 +180,7 @@ function buildFlatModel<TItem>(
         throw new InvalidParentError(`Parent not found for item ${node.id}.`);
       }
       parent.childIds.push(node.id);
+      parent.childrenInitialized = true;
     }
   }
 
