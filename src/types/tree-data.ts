@@ -9,7 +9,7 @@ export type NestedDataOptions<TItem> = {
   getParentId?: never;
   rootId?: never;
 } & (
-  TItem extends { children?: readonly unknown[] }
+  TItem extends { children?: readonly unknown[] | undefined }
     ? { getChildren?: (item: TItem) => readonly TItem[] | undefined }
     : { getChildren: (item: TItem) => readonly TItem[] | undefined }
 );

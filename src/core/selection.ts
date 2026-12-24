@@ -167,6 +167,37 @@ export class Selection<TItem> {
     this.onChange?.(event);
   }
 
+  /** Prepare cascade inheritance before the loaded subtree is committed. */
+  prepareLoadedChildren(parentId: TreeListItemId, children: TreeModel<TItem>): Set<TreeListItemId> | undefined {
+    if (this.mode !== 'cascade' || !this.selected.has(parentId)) return undefined;
+    const parent = this.model.nodes.get(parentId);
+    if (!parent || this.isDisabled(parent.item)) return undefined;
+    const next = new Set(this.selected);
+    const stack = [...children.rootIds];
+    while (stack.length > 0) {
+      const id = stack.pop()!;
+      const node = children.nodes.get(id)!;
+      if (this.isDisabled(node.item)) continue;
+      next.add(id);
+      for (const child of node.childIds) stack.push(child);
+    }
+    return next.size === this.selected.size ? undefined : next;
+  }
+
+  applyLoadedChildren(parentId: TreeListItemId, ids: Set<TreeListItemId>): unknown {
+    const added = new Set([...ids].filter((id) => !this.selected.has(id)));
+    const parent = this.model.nodes.get(parentId)!;
+    const event: TreeListSelectionChange<TItem> = {
+      selectedIds: orderTreeIds(this.model, ids),
+      addedIds: orderTreeIds(this.model, added),
+      removedIds: [],
+      itemId: parentId,
+      item: parent.item as DeepReadonly<TItem>,
+    };
+    if (!this.controlled) this.selected = ids;
+    return this.onChange?.(event);
+  }
+
   commit(ids: Set<TreeListItemId>): boolean {
     const before = this.ids();
     const after = orderTreeIds(this.model, ids);

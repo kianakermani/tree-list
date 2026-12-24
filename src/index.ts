@@ -14,6 +14,13 @@ export type {
   TreeListStateOptions,
 } from './types/selection.js';
 export type { TreeListState, TreeListChildrenLoadState } from './types/state.js';
+export type {
+  LazyLoadingConfig,
+  LazyLoadingOptions,
+  TreeListChildrenLoadEvent,
+  TreeListChildrenLoadSuccessEvent,
+  TreeListChildrenLoadErrorEvent,
+} from './types/lazy-loading.js';
 export {
   TreeListError,
   ConfigurationError,
