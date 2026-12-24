@@ -8,5 +8,6 @@ export class TreeListError extends Error {
 export class ConfigurationError extends TreeListError {}
 export class DuplicateIdError extends TreeListError {}
 export class ItemNotFoundError extends TreeListError {}
+export class InvalidOperationError extends TreeListError {}
 export class InvalidParentError extends TreeListError {}
 export class CircularReferenceError extends TreeListError {}

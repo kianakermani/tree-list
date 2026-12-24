@@ -1,3 +1,5 @@
+export { createTreeList } from './core/create-tree-list.js';
+export type { TreeList, TreeListOptions } from './core/create-tree-list.js';
 export type {
   TreeListItemId,
   TreeListBaseOptions,
@@ -5,11 +7,14 @@ export type {
   FlatDataOptions,
 } from './types/tree-data.js';
 export type { DeepReadonly, TreeListTraversalCallback } from './types/read-api.js';
+export type { TreeListControlledState, TreeListExpansionChange } from './types/expansion.js';
+export type { TreeListState, TreeListChildrenLoadState } from './types/state.js';
 export {
   TreeListError,
   ConfigurationError,
   DuplicateIdError,
   ItemNotFoundError,
+  InvalidOperationError,
   InvalidParentError,
   CircularReferenceError,
 } from './core/errors.js';
