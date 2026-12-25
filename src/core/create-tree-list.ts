@@ -22,6 +22,7 @@ export type TreeList<TItem> = Pick<TreeListCore<TItem>,
   | 'traverse'
   | 'expandItem'
   | 'collapseItem'
+  | 'reloadChildren'
   | 'selectItem'
   | 'deselectItem'
   | 'setControlledState'

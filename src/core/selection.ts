@@ -72,7 +72,7 @@ export class Selection<TItem> {
   private validateIds(ids: readonly TreeListItemId[], initial: boolean): Set<TreeListItemId> {
     if (!Array.isArray(ids)) throw new ConfigurationError('Selected IDs must be an array.');
     for (const id of ids) {
-      if (!this.model.nodes.has(id) && (initial || !this.initialIds.has(id))) {
+      if (!this.model.nodes.has(id) && (initial || (!this.initialIds.has(id) && !this.selected.has(id)))) {
         throw new ConfigurationError(`Unknown selected ID: ${id}.`);
       }
     }
@@ -165,6 +165,55 @@ export class Selection<TItem> {
 
   emit(event: TreeListSelectionChange<TItem>): void {
     this.onChange?.(event);
+  }
+
+  /** Prepare selection reconciliation before replacing a cached subtree. */
+  prepareReload(
+    parentId: TreeListItemId,
+    children: TreeModel<TItem>,
+    removed: ReadonlySet<TreeListItemId>,
+    previous: ReadonlySet<TreeListItemId>,
+  ): () => unknown {
+    const next = new Set(this.selected);
+    const removedSelection = new Set(this.ids().filter((id) => !this.controlled && removed.has(id)));
+    if (!this.controlled) for (const id of removed) next.delete(id);
+    if (this.mode === 'siblings') {
+      const parents = new Set<TreeListItemId | null>();
+      for (const id of next) {
+        const node = children.nodes.get(id) ?? (previous.has(id) ? undefined : this.model.nodes.get(id));
+        if (!node) continue;
+        if (parents.has(node.parentId)) {
+          throw new ConfigurationError('Reload would place multiple selected items in one sibling group.');
+        }
+        parents.add(node.parentId);
+      }
+    }
+    const added = new Set<TreeListItemId>();
+    const parent = this.model.nodes.get(parentId)!;
+    if (this.mode === 'cascade' && this.selected.has(parentId) && !this.isDisabled(parent.item)) {
+      const stack = [...children.rootIds];
+      while (stack.length) {
+        const id = stack.pop()!;
+        const node = children.nodes.get(id)!;
+        if (this.isDisabled(node.item)) continue;
+        if (!previous.has(id) && !next.has(id)) {
+          next.add(id);
+          added.add(id);
+        }
+        for (const child of node.childIds) stack.push(child);
+      }
+    }
+    return () => {
+      if (!this.controlled) this.selected = next;
+      if (added.size === 0) return;
+      return this.onChange?.({
+        selectedIds: orderTreeIds(this.model, next),
+        addedIds: orderTreeIds(this.model, added),
+        removedIds: [...removedSelection],
+        itemId: parentId,
+        item: parent.item as DeepReadonly<TItem>,
+      });
+    };
   }
 
   /** Prepare cascade inheritance before the loaded subtree is committed. */

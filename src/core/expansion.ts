@@ -49,7 +49,7 @@ export class TreeListExpansion<TItem> extends TreeListReader<TItem> {
       throw new ConfigurationError('Expanded IDs must be an array.');
     }
     for (const id of ids) {
-      if (!this.expansionModel.nodes.has(id) && (initial || !this.initialIds.has(id))) {
+      if (!this.expansionModel.nodes.has(id) && (initial || (!this.initialIds.has(id) && !this.expanded.has(id)))) {
         throw new ConfigurationError(`Unknown expanded ID: ${id}.`);
       }
     }
@@ -88,6 +88,10 @@ export class TreeListExpansion<TItem> extends TreeListReader<TItem> {
       throw new AggregateError([...errors, ...subscriberErrors], 'State notification failed.');
     }
     if (errors.length > 0) throw errors[0];
+  }
+
+  protected pruneExpanded(removed: ReadonlySet<TreeListItemId>): void {
+    if (!this.controlled) for (const id of removed) this.expanded.delete(id);
   }
 
   protected runAsyncCallback(callback: () => unknown): void {
