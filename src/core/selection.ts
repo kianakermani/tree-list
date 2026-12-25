@@ -167,6 +167,23 @@ export class Selection<TItem> {
     this.onChange?.(event);
   }
 
+  prune(removed: ReadonlySet<TreeListItemId>): void {
+    if (!this.controlled) for (const id of removed) this.selected.delete(id);
+  }
+
+  validateInsertion(children: TreeModel<TItem>): void {
+    if (this.mode !== 'siblings') return;
+    const parents = new Set<TreeListItemId | null>();
+    for (const id of this.selected) {
+      const node = children.nodes.get(id) ?? this.model.nodes.get(id);
+      if (!node) continue;
+      if (parents.has(node.parentId)) {
+        throw new ConfigurationError('Insertion would place multiple selected items in one sibling group.');
+      }
+      parents.add(node.parentId);
+    }
+  }
+
   /** Prepare selection reconciliation before replacing a cached subtree. */
   prepareReload(
     parentId: TreeListItemId,
@@ -233,7 +250,7 @@ export class Selection<TItem> {
     return next.size === this.selected.size ? undefined : next;
   }
 
-  applyLoadedChildren(parentId: TreeListItemId, ids: Set<TreeListItemId>): unknown {
+  commitLoadedChildren(parentId: TreeListItemId, ids: Set<TreeListItemId>): () => unknown {
     const added = new Set([...ids].filter((id) => !this.selected.has(id)));
     const parent = this.model.nodes.get(parentId)!;
     const event: TreeListSelectionChange<TItem> = {
@@ -244,7 +261,11 @@ export class Selection<TItem> {
       item: parent.item as DeepReadonly<TItem>,
     };
     if (!this.controlled) this.selected = ids;
-    return this.onChange?.(event);
+    return () => this.onChange?.(event);
+  }
+
+  applyLoadedChildren(parentId: TreeListItemId, ids: Set<TreeListItemId>): unknown {
+    return this.commitLoadedChildren(parentId, ids)();
   }
 
   commit(ids: Set<TreeListItemId>): boolean {

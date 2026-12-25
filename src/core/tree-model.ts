@@ -61,7 +61,7 @@ function sameId(left: TreeListItemId, right: TreeListItemId): boolean {
   return left === right || Object.is(left, right);
 }
 
-function readId<TItem>(
+export function readId<TItem>(
   item: TItem,
   getItemId: (item: TItem) => TreeListItemId,
 ): TreeListItemId {
@@ -72,7 +72,7 @@ function readId<TItem>(
   return id;
 }
 
-function readChildren<TItem>(
+export function readChildren<TItem>(
   item: TItem,
   getChildren: ((item: TItem) => readonly TItem[] | undefined) | undefined,
 ): readonly TItem[] | undefined {

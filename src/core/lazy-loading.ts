@@ -94,6 +94,20 @@ export class LazyLoading<TItem> {
     return staged;
   }
 
+  /** Remove cached state; in-flight requests are guarded by node identity. */
+  forget(ids: ReadonlySet<TreeListItemId>): void {
+    for (const id of ids) this.states.delete(id);
+  }
+
+  assertCanInsert(id: TreeListItemId): void {
+    const node = this.model.nodes.get(id)!;
+    const state = this.snapshot().get(id);
+    if (state?.status === 'loading' || state?.status === 'unloaded' ||
+        (state?.status === 'error' && !node.childrenInitialized)) {
+      throw new InvalidOperationError('Cannot insert into an unloaded or loading parent.');
+    }
+  }
+
   /** Explicitly refresh or retry a lazy node. In-flight requests are shared. */
   reload(id: TreeListItemId): Promise<void> {
     const node = this.model.nodes.get(id);
