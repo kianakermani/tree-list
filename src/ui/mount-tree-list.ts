@@ -31,6 +31,20 @@ export function mountTreeList<TItem>(
   let scheduled = false;
   let unsubscribe: (() => void) | undefined;
   let inputs = new Map<TreeListItemId, HTMLInputElement>();
+  let itemElements = new Map<TreeListItemId, HTMLElement>();
+  let itemIds = new WeakMap<Node, TreeListItemId>();
+  let parents = new Map<TreeListItemId, TreeListItemId | null>();
+  let visibleIds: TreeListItemId[] = [];
+  let activeId: TreeListItemId | undefined;
+
+  function activate(id: TreeListItemId, focus: boolean): void {
+    const element = itemElements.get(id);
+    if (!element) return;
+    if (activeId !== undefined) itemElements.get(activeId)?.setAttribute('tabindex', '-1');
+    activeId = id;
+    element.tabIndex = 0;
+    if (focus) element.focus({ preventScroll: true });
+  }
 
   function render(): void {
     const state = tree.getState();
@@ -38,6 +52,10 @@ export function mountTreeList<TItem>(
     const selected = new Set(state.selectedIds);
     const fragment = document.createDocumentFragment();
     const nextInputs = new Map<TreeListItemId, HTMLInputElement>();
+    const nextElements = new Map<TreeListItemId, HTMLElement>();
+    const nextItemIds = new WeakMap<Node, TreeListItemId>();
+    const nextParents = new Map<TreeListItemId, TreeListItemId | null>();
+    const nextVisible: TreeListItemId[] = [];
     const radioGroups = new Map<TreeListItemId | null, string>();
     function radioName(parent: TreeListItemId | null): string {
       if (selection.type === 'radio' && selection.scope === 'tree') return radioPrefix;
@@ -57,16 +75,16 @@ export function mountTreeList<TItem>(
       actions.set(control, { kind, id });
       return control;
     }
-    type Entry = { id: TreeListItemId; target: DocumentFragment | HTMLElement; depth: number };
+    type Entry = { id: TreeListItemId; target: DocumentFragment | HTMLElement; depth: number; parent: TreeListItemId | null };
     const stack: Entry[] = [];
-    function enqueue(ids: readonly TreeListItemId[], target: DocumentFragment | HTMLElement, depth: number): void {
+    function enqueue(ids: readonly TreeListItemId[], target: DocumentFragment | HTMLElement, depth: number, parent: TreeListItemId | null): void {
       for (let index = ids.length - 1; index >= 0; index--) {
-        stack.push({ id: ids[index]!, target, depth });
+        stack.push({ id: ids[index]!, target, depth, parent });
       }
     }
-    enqueue(state.rootIds, fragment, 0);
+    enqueue(state.rootIds, fragment, 0, null);
     while (stack.length) {
-      const { id, target, depth } = stack.pop()!;
+      const { id, target, depth, parent } = stack.pop()!;
       const item = tree.getItem(id);
       const loadState = state.childrenLoadStateById.get(id);
       const children = tree.getChildIds(id) ?? [];
@@ -77,6 +95,11 @@ export function mountTreeList<TItem>(
       const labelText = options.getItemLabel(item);
       const element = document.createElement('div');
       element.setAttribute('role', 'treeitem');
+      element.tabIndex = -1;
+      nextElements.set(id, element);
+      nextItemIds.set(element, id);
+      nextParents.set(id, parent);
+      nextVisible.push(id);
       element.setAttribute('aria-level', String(depth + 1));
       element.setAttribute('aria-label', labelText);
       if (options.classNames?.item) element.className = options.classNames.item;
@@ -88,6 +111,7 @@ export function mountTreeList<TItem>(
         const control = button('expand', id, (context.expanded ? 'Collapse ' : 'Expand ') + labelText,
           context.expanded ? '−' : '+', options.classNames?.expandControl);
         control.setAttribute('aria-expanded', String(context.expanded));
+        control.tabIndex = -1;
         row.appendChild(control);
       }
       if (selection.type !== 'none') {
@@ -101,6 +125,7 @@ export function mountTreeList<TItem>(
         actions.set(input, { kind: 'select', id });
         nextInputs.set(id, input);
         element.setAttribute(selection.type === 'checkbox' ? 'aria-checked' : 'aria-selected', String(context.selected));
+        input.tabIndex = -1;
         row.appendChild(input);
       }
       const label = document.createElement('span');
@@ -122,7 +147,9 @@ export function mountTreeList<TItem>(
           status.textContent = 'Loading…';
         } else {
           status.textContent = 'Loading failed. ';
-          status.appendChild(button('retry', id, 'Retry loading ' + labelText, 'Retry'));
+          const retry = button('retry', id, 'Retry loading ' + labelText, 'Retry');
+          retry.tabIndex = -1;
+          status.appendChild(retry);
         }
         element.appendChild(status);
       }
@@ -132,12 +159,22 @@ export function mountTreeList<TItem>(
         childGroup.setAttribute('role', 'group');
         if (options.classNames?.group) childGroup.className = options.classNames.group;
         element.appendChild(childGroup);
-        enqueue(children, childGroup, depth + 1);
+        enqueue(children, childGroup, depth + 1, id);
       }
     }
     if (!destroyed) {
-      const active = document.activeElement;
-      const focusedAction = active && root.contains(active) ? actions.get(active) : undefined;
+      const focused = document.activeElement;
+      const ownsFocus = focused !== null && focused.closest('[role="tree"]') === root;
+      const focusedAction = ownsFocus && focused ? actions.get(focused) : undefined;
+      const previousIndex = activeId === undefined ? 0 : visibleIds.findIndex((id) => id === activeId || Object.is(id, activeId));
+      let nextActive = activeId;
+      while (nextActive !== undefined && !nextElements.has(nextActive)) {
+        const parent = parents.get(nextActive);
+        nextActive = parent == null ? undefined : parent;
+      }
+      if (nextActive === undefined && nextVisible.length) {
+        nextActive = nextVisible[Math.min(Math.max(previousIndex, 0), nextVisible.length - 1)];
+      }
       const nextFocus = focusedAction
         ? [...fragment.querySelectorAll<HTMLElement>('button, input')].find((control) => {
             const action = actions.get(control);
@@ -145,9 +182,18 @@ export function mountTreeList<TItem>(
               (action.id === focusedAction.id || Object.is(action.id, focusedAction.id));
           })
         : undefined;
+      if (nextActive !== undefined) nextElements.get(nextActive)!.tabIndex = 0;
       root.replaceChildren(fragment);
       inputs = nextInputs;
-      if (nextFocus) nextFocus.focus({ preventScroll: true });
+      itemElements = nextElements;
+      itemIds = nextItemIds;
+      parents = nextParents;
+      visibleIds = nextVisible;
+      activeId = nextActive;
+      if (ownsFocus) {
+        if (nextFocus && !nextFocus.matches(':disabled')) nextFocus.focus({ preventScroll: true });
+        else if (activeId !== undefined) itemElements.get(activeId)?.focus({ preventScroll: true });
+      }
     }
   }
 
@@ -170,31 +216,114 @@ export function mountTreeList<TItem>(
     for (const [id, input] of inputs) if (selected.has(id)) input.checked = true;
   }
 
+  function perform(action: Action): void {
+    try {
+      if (action.kind === 'select') {
+        const isSelected = tree.getState().selectedIds.includes(action.id);
+        if (selection.type === 'radio' || !isSelected) tree.selectItem(action.id);
+        else tree.deselectItem(action.id);
+      } else if (action.kind === 'retry') {
+        void tree.reloadChildren(action.id).catch(reportError);
+      } else if (tree.getState().expandedIds.includes(action.id)) tree.collapseItem(action.id);
+      else tree.expandItem(action.id);
+    } catch (error) { reportError(error); }
+    finally {
+      if (action.kind === 'select') {
+        try { syncInputs(); } catch (error) { reportError(error); }
+      }
+      schedule();
+    }
+  }
+
+  function ownsTarget(target: EventTarget | null): boolean {
+    const element = target as Element | null;
+    return !!element && element.nodeType === 1 && element.closest('[role="tree"]') === root;
+  }
+
   function handleClick(event: Event): void {
+    if (!ownsTarget(event.target)) return;
     let node = event.target as Node | null;
     while (node && node !== root) {
       const action = actions.get(node);
-      if (action) {
-        try {
-          if (action.kind === 'select') {
-            const isSelected = tree.getState().selectedIds.includes(action.id);
-            if (selection.type === 'radio' || !isSelected) tree.selectItem(action.id);
-            else tree.deselectItem(action.id);
-          } else if (action.kind === 'retry') {
-            void tree.reloadChildren(action.id).catch(reportError);
-          } else if (tree.getState().expandedIds.includes(action.id)) tree.collapseItem(action.id);
-          else tree.expandItem(action.id);
-        } catch (error) { reportError(error); }
-        finally {
-          if (action.kind === 'select') {
-            try { syncInputs(); } catch (error) { reportError(error); }
-          }
-          schedule();
-        }
-        return;
-      }
+      if (action) { perform(action); return; }
       node = node.parentNode;
     }
+  }
+
+  function handleFocus(event: Event): void {
+    if (!ownsTarget(event.target)) return;
+    let node = event.target as Node | null;
+    while (node && node !== root) {
+      const id = itemIds.get(node);
+      if (id !== undefined) { activate(id, false); return; }
+      node = node.parentNode;
+    }
+  }
+
+  function handleKeyDown(event: KeyboardEvent): void {
+    if (!ownsTarget(event.target) || event.altKey || event.ctrlKey || event.metaKey) return;
+    // Native controls and custom interactive content keep their own keyboard behavior.
+    const id = itemIds.get(event.target as Node);
+    if (id === undefined) return;
+    const index = visibleIds.findIndex((value) => value === id || Object.is(value, id));
+    const move = (target: TreeListItemId | undefined | null): void => {
+      if (target != null) activate(target, true);
+    };
+    try {
+      switch (event.key) {
+        case 'ArrowDown':
+          event.preventDefault();
+          move(visibleIds[index + 1]);
+          break;
+        case 'ArrowUp':
+          event.preventDefault();
+          move(visibleIds[index - 1]);
+          break;
+        case 'Home':
+          event.preventDefault();
+          move(visibleIds[0]);
+          break;
+        case 'End':
+          event.preventDefault();
+          move(visibleIds[visibleIds.length - 1]);
+          break;
+        case 'ArrowRight': {
+          event.preventDefault();
+          const state = tree.getState();
+          const children = tree.getChildIds(id) ?? [];
+          const load = state.childrenLoadStateById.get(id);
+          const expandable = children.length > 0 || (load !== undefined && load.status !== 'loaded');
+          if (expandable && !state.expandedIds.includes(id)) perform({ kind: 'expand', id });
+          else if (state.expandedIds.includes(id) && children.length) move(children[0]);
+          break;
+        }
+        case 'ArrowLeft': {
+          event.preventDefault();
+          const state = tree.getState();
+          if (state.expandedIds.includes(id) && itemElements.get(id)?.hasAttribute('aria-expanded')) {
+            perform({ kind: 'expand', id });
+          } else move(parents.get(id));
+          break;
+        }
+        case ' ':
+        case 'Spacebar':
+          event.preventDefault();
+          if (selection.type !== 'none') {
+            if (!tree.isItemDisabled(id)) perform({ kind: 'select', id });
+          }
+          break;
+        case 'Enter': {
+          event.preventDefault();
+          const load = tree.getState().childrenLoadStateById.get(id);
+          if (load?.status === 'error') perform({ kind: 'retry', id });
+          else if (options.onItemClick) {
+            const result: unknown = options.onItemClick({ itemId: id, item: tree.getItem(id) });
+            if (result !== undefined) void Promise.resolve(result).catch(reportError);
+          } else if (itemElements.get(id)?.hasAttribute('aria-expanded')) perform({ kind: 'expand', id });
+          break;
+        }
+      }
+    } catch (error) { reportError(error); }
   }
   function destroy(): void {
     if (destroyed) return;
@@ -202,7 +331,13 @@ export function mountTreeList<TItem>(
     unsubscribe?.();
     unsubscribe = undefined;
     root.removeEventListener('click', handleClick);
+    root.removeEventListener('focusin', handleFocus);
+    root.removeEventListener('keydown', handleKeyDown);
     inputs.clear();
+    itemElements.clear();
+    parents.clear();
+    visibleIds = [];
+    activeId = undefined;
     root.remove();
   }
 
@@ -210,6 +345,8 @@ export function mountTreeList<TItem>(
     unsubscribe = tree.subscribe(schedule);
     render();
     root.addEventListener('click', handleClick);
+    root.addEventListener('focusin', handleFocus);
+    root.addEventListener('keydown', handleKeyDown);
     container.appendChild(root);
   } catch (error) {
     destroy();
