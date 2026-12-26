@@ -457,7 +457,22 @@ export declare function mountTreeList<TItem>(
 - کنترل‌های selection و expansion، `onItemClick` را اجرا نمی‌کنند.
 - کلیک روی Radio انتخاب‌شده، آن را deselect نمی‌کند.
 
-Core با `getInteractionMetadata()` تنظیم مؤثر و نرمال‌شدهٔ Selection را به‌صورت فقط‌خواندنی برمی‌گرداند. `isItemDisabled(id)` از predicate موجود استفاده می‌کند و برای ID ناموجود خطای `ItemNotFoundError` می‌دهد. متد `getChildIds(null)` شناسه‌های Root را برمی‌گرداند و برای parent ناموجود `undefined` می‌دهد. خروجی کپی است. در مرحلهٔ ۶D، `mountTreeList` ساختار قابل مشاهده و محتوای آیتم‌ها را رندر می‌کند و با تغییر Core به‌روز می‌شود. کنترل‌های انتخاب و Expansion و ناوبری صفحه‌کلید در مراحل بعد پیاده‌سازی می‌شوند. گزینهٔ `onError` برای گزارش خطاهای UI با fallback به `console.error` در نظر گرفته شده است. مسیر CSS پس از ایجاد stylesheet واقعی به exports افزوده می‌شود.
+Core با `getInteractionMetadata()` تنظیم مؤثر و نرمال‌شدهٔ Selection را به‌صورت فقط‌خواندنی برمی‌گرداند. `isItemDisabled(id)` از predicate موجود استفاده می‌کند و برای ID ناموجود خطای `ItemNotFoundError` می‌دهد. متد `getChildIds(null)` شناسه‌های Root را برمی‌گرداند و برای parent ناموجود `undefined` می‌دهد. خروجی کپی است. در مرحلهٔ ۶D، `mountTreeList` ساختار قابل مشاهده و محتوای آیتم‌ها را رندر می‌کند و با تغییر Core به‌روز می‌شود. کنترل‌های انتخاب و Expansion و ناوبری صفحه‌کلید در مراحل بعد پیاده‌سازی می‌شوند. گزینهٔ `onError` برای گزارش خطاهای UI با fallback به `console.error` در نظر گرفته شده است. stylesheet اختیاری از مسیر `tree-list/ui/style.css` در دسترس است.
+
+### CSS و Theme
+
+برای بارگذاری سبک پیش‌فرض، `tree-list/ui/style.css` را در برنامه وارد کنید. ریشهٔ هر View کلاس `tree-list` دارد. کلاس‌های داده‌شده در `classNames` به کلاس‌های پیش‌فرض اضافه می‌شوند. کلاس‌های داخلی `tree-list__item`، `tree-list__row`، `tree-list__group`، `tree-list__expand-control`، `tree-list__selection-control`، `tree-list__label` و `tree-list__status` هستند.
+
+در نبود ویژگی `data-tree-list-theme` روی ریشه، ترجیح سیستم اعمال می‌شود. برای انتخاب صریح، مقدار `light` یا `dark` را روی همان ریشه تنظیم کنید.
+
+متغیرهای قابل بازنویسی روی ریشه
+
+| حوزه | متغیرها |
+|---|---|
+| متن و سطح | `--tree-list-text`، `--tree-list-muted`، `--tree-list-bg`، `--tree-list-hover-bg`، `--tree-list-selected-bg` |
+| وضعیت و حاشیه | `--tree-list-border`، `--tree-list-focus`، `--tree-list-accent`، `--tree-list-disabled`، `--tree-list-error`، `--tree-list-error-bg` |
+| اندازه و فاصله | `--tree-list-indent`، `--tree-list-row-height`، `--tree-list-control-size`، `--tree-list-input-size`، `--tree-list-gap`، `--tree-list-padding`، `--tree-list-radius` |
+| فوکوس | `--tree-list-focus-width`، `--tree-list-focus-offset` |
 
 ## ۱۳. Callbackها، snapshot و Atomicity
 

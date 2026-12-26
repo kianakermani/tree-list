@@ -1,0 +1,240 @@
+/* Tree List defaults. Override these properties on .tree-list or an explicit theme. */
+.tree-list {
+  color-scheme: light;
+  --tree-list-text: #202936;
+  --tree-list-muted: #526174;
+  --tree-list-bg: #ffffff;
+  --tree-list-hover-bg: #edf2f7;
+  --tree-list-selected-bg: #e0edff;
+  --tree-list-border: #cbd5e1;
+  --tree-list-focus: #175cd3;
+  --tree-list-accent: #175cd3;
+  --tree-list-disabled: #657386;
+  --tree-list-error: #a32020;
+  --tree-list-error-bg: #fff1f0;
+  --tree-list-indent: 1.25rem;
+  --tree-list-row-height: 2.5rem;
+  --tree-list-control-size: 1.75rem;
+  --tree-list-input-size: 1.125rem;
+  --tree-list-gap: 0.5rem;
+  --tree-list-padding: 0.375rem;
+  --tree-list-radius: 0.375rem;
+  --tree-list-focus-width: 2px;
+  --tree-list-focus-offset: 2px;
+  box-sizing: border-box;
+  min-inline-size: 0;
+  color: var(--tree-list-text);
+  background: var(--tree-list-bg);
+  font: inherit;
+}
+
+.tree-list[data-tree-list-theme="dark"] {
+  color-scheme: dark;
+  --tree-list-text: #f1f5f9;
+  --tree-list-muted: #b6c3d3;
+  --tree-list-bg: #18212e;
+  --tree-list-hover-bg: #273548;
+  --tree-list-selected-bg: #233e63;
+  --tree-list-border: #46566b;
+  --tree-list-focus: #8dbbff;
+  --tree-list-accent: #8dbbff;
+  --tree-list-disabled: #a1afc0;
+  --tree-list-error: #ffb4ab;
+  --tree-list-error-bg: #402528;
+}
+
+@media (prefers-color-scheme: dark) {
+  .tree-list:not([data-tree-list-theme]) {
+    color-scheme: dark;
+    --tree-list-text: #f1f5f9;
+    --tree-list-muted: #b6c3d3;
+    --tree-list-bg: #18212e;
+    --tree-list-hover-bg: #273548;
+    --tree-list-selected-bg: #233e63;
+    --tree-list-border: #46566b;
+    --tree-list-focus: #8dbbff;
+    --tree-list-accent: #8dbbff;
+    --tree-list-disabled: #a1afc0;
+    --tree-list-error: #ffb4ab;
+    --tree-list-error-bg: #402528;
+  }
+}
+
+.tree-list .tree-list__item {
+  min-inline-size: 0;
+  border-radius: var(--tree-list-radius);
+  outline: none;
+}
+
+.tree-list .tree-list__row {
+  display: flex;
+  align-items: center;
+  gap: var(--tree-list-gap);
+  min-block-size: var(--tree-list-row-height);
+  min-inline-size: 0;
+  padding-inline: var(--tree-list-padding);
+  border-radius: var(--tree-list-radius);
+}
+
+.tree-list .tree-list__group {
+  margin-inline-start: var(--tree-list-indent);
+  padding-inline-start: var(--tree-list-padding);
+  border-inline-start: 1px solid var(--tree-list-border);
+}
+
+.tree-list .tree-list__label {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.tree-list .tree-list__row:hover {
+  background: var(--tree-list-hover-bg);
+}
+
+.tree-list .tree-list__item[aria-selected="true"] > .tree-list__row,
+.tree-list .tree-list__item[aria-checked="true"] > .tree-list__row {
+  background: var(--tree-list-selected-bg);
+  box-shadow: inset 0.1875rem 0 var(--tree-list-accent);
+}
+
+.tree-list[dir="rtl"] .tree-list__item[aria-selected="true"] > .tree-list__row,
+.tree-list[dir="rtl"] .tree-list__item[aria-checked="true"] > .tree-list__row {
+  box-shadow: inset -0.1875rem 0 var(--tree-list-accent);
+}
+
+.tree-list .tree-list__expand-control,
+.tree-list .tree-list__retry {
+  flex: 0 0 auto;
+  min-block-size: var(--tree-list-control-size);
+  border: 1px solid var(--tree-list-border);
+  border-radius: var(--tree-list-radius);
+  color: var(--tree-list-text);
+  background: var(--tree-list-bg);
+  font: inherit;
+  cursor: pointer;
+}
+
+.tree-list .tree-list__expand-control {
+  display: inline-grid;
+  place-items: center;
+  inline-size: var(--tree-list-control-size);
+  padding: 0;
+  line-height: 1;
+}
+
+.tree-list .tree-list__retry {
+  padding-inline: var(--tree-list-gap);
+}
+
+.tree-list .tree-list__expand-control:hover,
+.tree-list .tree-list__retry:hover {
+  background: var(--tree-list-hover-bg);
+  border-color: var(--tree-list-accent);
+}
+
+.tree-list .tree-list__selection-control {
+  flex: 0 0 auto;
+  inline-size: var(--tree-list-input-size);
+  block-size: var(--tree-list-input-size);
+  margin: 0;
+  accent-color: var(--tree-list-accent);
+  cursor: pointer;
+}
+
+.tree-list .tree-list__selection-control:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.tree-list .tree-list__item[data-selection-disabled="true"] > .tree-list__row > .tree-list__label {
+  color: var(--tree-list-disabled);
+}
+
+.tree-list .tree-list__item:focus-visible > .tree-list__row,
+.tree-list .tree-list__expand-control:focus-visible,
+.tree-list .tree-list__selection-control:focus-visible,
+.tree-list .tree-list__retry:focus-visible {
+  outline: var(--tree-list-focus-width) solid var(--tree-list-focus);
+  outline-offset: var(--tree-list-focus-offset);
+}
+
+.tree-list .tree-list__status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--tree-list-gap);
+  margin-inline-start: var(--tree-list-indent);
+  padding: var(--tree-list-padding);
+  min-block-size: var(--tree-list-control-size);
+  color: var(--tree-list-muted);
+  overflow-wrap: anywhere;
+}
+
+.tree-list .tree-list__status[data-load-state="error"] {
+  color: var(--tree-list-error);
+  background: var(--tree-list-error-bg);
+  border-inline-start: 2px solid var(--tree-list-error);
+  border-radius: var(--tree-list-radius);
+}
+
+@media (pointer: coarse) {
+  .tree-list {
+    --tree-list-control-size: 2.75rem;
+    --tree-list-row-height: 3rem;
+  }
+}
+
+@media (max-width: 30rem) {
+  .tree-list {
+    --tree-list-indent: 0.875rem;
+    --tree-list-gap: 0.375rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tree-list .tree-list__expand-control,
+  .tree-list .tree-list__retry {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .tree-list .tree-list__item[aria-selected="true"] > .tree-list__row,
+  .tree-list .tree-list__item[aria-checked="true"] > .tree-list__row {
+    outline: 1px solid Highlight;
+  }
+}
+
+.tree-list .tree-list__spacer {
+  flex: 0 0 var(--tree-list-control-size);
+  inline-size: var(--tree-list-control-size);
+}
+
+.tree-list .tree-list__status[data-load-state="loading"]::before {
+  content: "";
+  flex: 0 0 0.875rem;
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
+  box-sizing: border-box;
+  border: 2px solid var(--tree-list-border);
+  border-block-start-color: var(--tree-list-accent);
+  border-radius: 50%;
+  animation: tree-list-spin 0.9s linear infinite;
+}
+
+@keyframes tree-list-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (pointer: coarse) {
+  .tree-list .tree-list__selection-control {
+    inline-size: 1.5rem;
+    block-size: 1.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tree-list .tree-list__status[data-load-state="loading"]::before {
+    animation: none;
+  }
+}

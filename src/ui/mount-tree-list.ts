@@ -19,7 +19,8 @@ export function mountTreeList<TItem>(
   root.setAttribute('role', 'tree');
   root.setAttribute('aria-label', options.ariaLabel);
   if (options.dir) root.dir = options.dir;
-  if (options.classNames?.root) root.className = options.classNames.root;
+  const classes = (base: string, custom?: string): string => custom ? base + ' ' + custom : base;
+  root.className = classes('tree-list', options.classNames?.root);
   const selection = tree.getInteractionMetadata().selection;
   if (selection.type === 'checkbox' || (selection.type === 'radio' && selection.scope === 'siblings')) {
     root.setAttribute('aria-multiselectable', 'true');
@@ -71,7 +72,7 @@ export function mountTreeList<TItem>(
       control.type = 'button';
       control.setAttribute('aria-label', label);
       control.textContent = text;
-      if (className) control.className = className;
+      control.className = kind === 'expand' ? classes('tree-list__expand-control', className) : 'tree-list__retry';
       actions.set(control, { kind, id });
       return control;
     }
@@ -102,9 +103,10 @@ export function mountTreeList<TItem>(
       nextVisible.push(id);
       element.setAttribute('aria-level', String(depth + 1));
       element.setAttribute('aria-label', labelText);
-      if (options.classNames?.item) element.className = options.classNames.item;
+      element.className = classes('tree-list__item', options.classNames?.item);
+      if (context.disabled) element.dataset.selectionDisabled = 'true';
       const row = document.createElement('div');
-      if (options.classNames?.row) row.className = options.classNames.row;
+      row.className = classes('tree-list__row', options.classNames?.row);
       const expandable = children.length > 0 || (loadState !== undefined && loadState.status !== 'loaded');
       if (expandable) {
         element.setAttribute('aria-expanded', String(context.expanded));
@@ -113,6 +115,11 @@ export function mountTreeList<TItem>(
         control.setAttribute('aria-expanded', String(context.expanded));
         control.tabIndex = -1;
         row.appendChild(control);
+      } else {
+        const spacer = document.createElement('span');
+        spacer.className = 'tree-list__spacer';
+        spacer.setAttribute('aria-hidden', 'true');
+        row.appendChild(spacer);
       }
       if (selection.type !== 'none') {
         const input = document.createElement('input');
@@ -121,7 +128,7 @@ export function mountTreeList<TItem>(
         input.checked = context.selected;
         input.disabled = context.disabled;
         input.setAttribute('aria-label', 'Select ' + labelText);
-        if (options.classNames?.selectionControl) input.className = options.classNames.selectionControl;
+        input.className = classes('tree-list__selection-control', options.classNames?.selectionControl);
         actions.set(input, { kind: 'select', id });
         nextInputs.set(id, input);
         element.setAttribute(selection.type === 'checkbox' ? 'aria-checked' : 'aria-selected', String(context.selected));
@@ -129,7 +136,7 @@ export function mountTreeList<TItem>(
         row.appendChild(input);
       }
       const label = document.createElement('span');
-      if (options.classNames?.label) label.className = options.classNames.label;
+      label.className = classes('tree-list__label', options.classNames?.label);
       const content = options.renderItem ? options.renderItem(item, context) : labelText;
       if (typeof content === 'string') label.textContent = content;
       else {
@@ -140,7 +147,8 @@ export function mountTreeList<TItem>(
       element.appendChild(row);
       if (loadState?.status === 'loading' || loadState?.status === 'error') {
         const status = document.createElement('div');
-        if (options.classNames?.status) status.className = options.classNames.status;
+        status.className = classes('tree-list__status', options.classNames?.status);
+        status.dataset.loadState = loadState.status;
         status.setAttribute('role', 'status');
         if (loadState.status === 'loading') {
           element.setAttribute('aria-busy', 'true');
@@ -157,7 +165,7 @@ export function mountTreeList<TItem>(
       if (context.expanded && children.length) {
         const childGroup = document.createElement('div');
         childGroup.setAttribute('role', 'group');
-        if (options.classNames?.group) childGroup.className = options.classNames.group;
+        childGroup.className = classes('tree-list__group', options.classNames?.group);
         element.appendChild(childGroup);
         enqueue(children, childGroup, depth + 1, id);
       }
