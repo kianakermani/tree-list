@@ -163,8 +163,8 @@ export class Selection<TItem> {
     };
   }
 
-  emit(event: TreeListSelectionChange<TItem>): void {
-    this.onChange?.(event);
+  emit(event: TreeListSelectionChange<TItem>): unknown {
+    return this.onChange?.(event);
   }
 
   prune(removed: ReadonlySet<TreeListItemId>): void {
@@ -207,17 +207,19 @@ export class Selection<TItem> {
     }
     const added = new Set<TreeListItemId>();
     const parent = this.model.nodes.get(parentId)!;
-    if (this.mode === 'cascade' && this.selected.has(parentId) && !this.isDisabled(parent.item)) {
-      const stack = [...children.rootIds];
+    if (this.mode === 'cascade') {
+      const inherit = this.selected.has(parentId) && !this.isDisabled(parent.item);
+      const stack = children.rootIds.map((id) => ({ id, inherit }));
       while (stack.length) {
-        const id = stack.pop()!;
-        const node = children.nodes.get(id)!;
+        const entry = stack.pop()!;
+        const node = children.nodes.get(entry.id)!;
         if (this.isDisabled(node.item)) continue;
-        if (!previous.has(id) && !next.has(id)) {
-          next.add(id);
-          added.add(id);
+        if (entry.inherit && !previous.has(entry.id) && !next.has(entry.id)) {
+          next.add(entry.id);
+          added.add(entry.id);
         }
-        for (const child of node.childIds) stack.push(child);
+        const inherit = entry.inherit || next.has(entry.id);
+        for (const id of node.childIds) stack.push({ id, inherit });
       }
     }
     return () => {

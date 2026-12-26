@@ -4,6 +4,8 @@ import type { TreeListChildrenLoadState } from '../types/state.js';
 import type { TreeListDataOptions, TreeListItemId } from '../types/tree-data.js';
 import { CircularReferenceError, ConfigurationError, DuplicateIdError, InvalidOperationError, ItemNotFoundError } from './errors.js';
 import { buildTreeModel, hasNodeIdentity, type TreeModel } from './tree-model.js';
+import { MutationJournal } from './mutation-journal.js';
+import { reconcileReload } from './reload-reconciliation.js';
 
 type LoadEntry = { identity: symbol; state: TreeListChildrenLoadState };
 
@@ -19,6 +21,8 @@ export class LazyLoading<TItem> {
   private readonly config: LazyLoadingOptions<TItem> | undefined;
   private readonly states = new Map<TreeListItemId, LoadEntry>();
   private readonly pending = new Map<symbol, Promise<void>>();
+  private refreshing = false;
+  private predicateDepth = 0;
 
   constructor(
     private readonly model: TreeModel<TItem>,
@@ -29,6 +33,8 @@ export class LazyLoading<TItem> {
       parentId: TreeListItemId, children: TreeModel<TItem>,
       removed: ReadonlySet<TreeListItemId>, previous?: ReadonlySet<TreeListItemId>,
     ) => (() => void) | undefined,
+    private readonly journal = new MutationJournal(),
+    private readonly dispatch: (action: () => void) => void = (action) => action(),
   ) {
     const config = options as Partial<LazyLoadingOptions<TItem>>;
     if (config.hasChildren !== undefined || config.loadChildren !== undefined ||
@@ -44,19 +50,77 @@ export class LazyLoading<TItem> {
     }
   }
 
-  private refresh(): void {
-    if (!this.config) return;
-    for (const [id, entry] of this.states) {
-      if (!hasNodeIdentity(this.model, id, entry.identity)) this.states.delete(id);
-    }
-    for (const node of this.model.nodes.values()) {
-      const entry = this.states.get(node.id);
-      if (entry && entry.state.status !== 'unloaded') continue;
-      if (!node.childrenInitialized && this.config.hasChildren(node.item)) {
-        if (!entry) this.states.set(node.id, { identity: node.identity, state: { status: 'unloaded' } });
-      } else {
-        this.states.delete(node.id);
+  private hasChildren(item: TItem): boolean {
+    // Permit one bounded reentrant validation, while rejecting recursive chains
+    // before invoking user code again. No staged state is committed on failure.
+    if (this.predicateDepth >= 2) throw new InvalidOperationError('Recursive hasChildren validation.');
+    this.predicateDepth++;
+    try { return this.config!.hasChildren(item); }
+    finally { this.predicateDepth--; }
+  }
+
+  private computeStates(
+    overrides?: TreeModel<TItem>, initializedParent?: TreeListItemId,
+    removed?: ReadonlySet<TreeListItemId>, transferSettled = false,
+  ): Map<TreeListItemId, LoadEntry> {
+    const next = new Map(this.states);
+    if (!this.config) return next;
+    const nodes = new Map(this.model.nodes);
+    if (removed) for (const id of removed) nodes.delete(id);
+    if (overrides) for (const [id, node] of overrides.nodes) {
+      const entry = next.get(id);
+      if (transferSettled && entry && entry.identity !== node.identity && node.childrenInitialized &&
+          (entry.state.status === 'loaded' || entry.state.status === 'error')) {
+        next.set(id, { identity: node.identity, state: entry.state });
       }
+      nodes.set(id, node);
+    }
+    for (const [id, entry] of next) {
+      if (nodes.get(id)?.identity !== entry.identity) next.delete(id);
+    }
+    for (const node of nodes.values()) {
+      const entry = next.get(node.id);
+      if (entry && entry.state.status !== 'unloaded') continue;
+      const initializing = initializedParent !== undefined &&
+        (node.id === initializedParent || Object.is(node.id, initializedParent));
+      if (!node.childrenInitialized && !initializing && this.hasChildren(node.item)) {
+        if (!entry) next.set(node.id, { identity: node.identity, state: { status: 'unloaded' } });
+      } else {
+        next.delete(node.id);
+      }
+    }
+    return next;
+  }
+
+  /** Evaluate user predicates before a transaction commits. */
+  prepareRefresh(overrides?: TreeModel<TItem>, initializedParent?: TreeListItemId): () => void {
+    const next = this.computeStates(overrides, initializedParent);
+    return () => {
+      this.states.clear();
+      for (const [id, entry] of next) this.states.set(id, entry);
+    };
+  }
+
+  private prepareReconciledRefresh(children: TreeModel<TItem>, removed: ReadonlySet<TreeListItemId>): () => void {
+    const next = this.computeStates(children, undefined, removed, true);
+    return () => {
+      this.states.clear();
+      for (const [id, entry] of next) this.states.set(id, entry);
+    };
+  }
+
+  private refresh(): void {
+    if (this.refreshing) throw new InvalidOperationError('Recursive load state validation.');
+    this.refreshing = true;
+    try {
+      for (let attempt = 0; attempt < 8; attempt++) {
+        const revision = this.journal.revision;
+        const apply = this.prepareRefresh();
+        if (revision === this.journal.revision) { apply(); return; }
+      }
+      throw new InvalidOperationError('Tree changed during load state validation.');
+    } finally {
+      this.refreshing = false;
     }
   }
 
@@ -67,6 +131,7 @@ export class LazyLoading<TItem> {
 
   private stage(
     items: readonly TItem[], parentId: TreeListItemId, replaceable: ReadonlySet<TreeListItemId>,
+    checkExisting = true,
   ): TreeModel<TItem> {
     if (!Array.isArray(items)) throw new ConfigurationError('loadChildren must return an array.');
     const options = this.data;
@@ -85,7 +150,7 @@ export class LazyLoading<TItem> {
       if (id === parentId || Object.is(id, parentId)) {
         throw new CircularReferenceError(`Item ${id} cannot be its own descendant.`);
       }
-      if (this.model.nodes.has(id) && !replaceable.has(id)) throw new DuplicateIdError(`Duplicate item ID: ${id}.`);
+      if (checkExisting && this.model.nodes.has(id) && !replaceable.has(id)) throw new DuplicateIdError(`Duplicate item ID: ${id}.`);
     }
     for (const id of staged.rootIds) {
       const node = staged.nodes.get(id)!;
@@ -101,7 +166,7 @@ export class LazyLoading<TItem> {
 
   assertCanInsert(id: TreeListItemId): void {
     const node = this.model.nodes.get(id)!;
-    const state = this.snapshot().get(id);
+    const state = this.computeStates().get(id)?.state;
     if (state?.status === 'loading' || state?.status === 'unloaded' ||
         (state?.status === 'error' && !node.childrenInitialized)) {
       throw new InvalidOperationError('Cannot insert into an unloaded or loading parent.');
@@ -115,22 +180,31 @@ export class LazyLoading<TItem> {
     const pending = this.pending.get(node.identity);
     if (pending) return pending;
     try {
-      if (!this.config || !this.config.hasChildren(node.item)) {
+      const revision = this.journal.revision;
+      if (!this.config || !this.hasChildren(node.item)) {
         return Promise.reject(new InvalidOperationError('Lazy loading is not enabled for this item.'));
       }
-      return this.start(id, true)!;
+      if (revision !== this.journal.revision || !hasNodeIdentity(this.model, id, node.identity)) {
+        throw new InvalidOperationError('Tree changed during reload validation.');
+      }
+      const operation = this.start(id, true);
+      if (!operation) throw new InvalidOperationError('Node changed during reload validation.');
+      return operation;
     } catch (error) {
       return Promise.reject(error);
     }
   }
 
   /** Returns the same promise for an in-flight node instance. */
-  start(id: TreeListItemId, reload = false): Promise<void> | undefined {
+  start(id: TreeListItemId, reload = false, prepared = false): Promise<void> | undefined {
     const node = this.model.nodes.get(id);
     if (!node || !this.config) return undefined;
     const existing = this.pending.get(node.identity);
     if (existing) return existing;
-    this.refresh();
+    if (!prepared) this.refresh();
+    if (!hasNodeIdentity(this.model, id, node.identity)) return undefined;
+    const started = this.pending.get(node.identity);
+    if (started) return started;
     if (!reload && this.states.get(id)?.state.status !== 'unloaded') return undefined;
 
     let resolve!: () => void;
@@ -140,6 +214,8 @@ export class LazyLoading<TItem> {
     void operation.catch(() => {});
     this.pending.set(node.identity, operation);
     this.states.set(id, { identity: node.identity, state: { status: 'loading' } });
+    const ticket = reload ? this.journal.begin() : undefined;
+    this.journal.record({});
     const event = { parentId: id, item: node.item as DeepReadonly<TItem> };
     const config = this.config;
     callSafely(() => config.onChildrenLoadStart?.(event));
@@ -147,8 +223,8 @@ export class LazyLoading<TItem> {
     try { loading = Promise.resolve(config.loadChildren(node.item)); }
     catch (error) { loading = Promise.reject(error); }
 
-    void this.finish(id, node.identity, event, loading, config, reload).then(resolve, reject);
-    if (reload) this.notifyAsync();
+    void this.finish(id, node.identity, event, loading, config, ticket).then(resolve, reject);
+    if (reload) this.dispatch(() => this.notifyAsync());
     return operation;
   }
 
@@ -158,32 +234,50 @@ export class LazyLoading<TItem> {
     event: { parentId: TreeListItemId; item: DeepReadonly<TItem> },
     loading: Promise<readonly TItem[]>,
     config: LazyLoadingOptions<TItem>,
-    reload: boolean,
+    ticket: symbol | undefined,
   ): Promise<void> {
     try {
       let staged: TreeModel<TItem>;
       let previous: Set<TreeListItemId> | undefined;
       let removed = new Set<TreeListItemId>();
       let applySelection: (() => void) | undefined;
+      let refresh: (() => void) | undefined;
       try {
         const items = await loading;
         if (!hasNodeIdentity(this.model, id, identity)) return;
-        if (reload) {
-          previous = new Set<TreeListItemId>();
-          const stack = [...this.model.nodes.get(id)!.childIds];
-          while (stack.length) {
-            const childId = stack.pop()!;
-            previous.add(childId);
-            for (const child of this.model.nodes.get(childId)!.childIds) stack.push(child);
+        // Parse the response once. A reload reconciles it against the current tree.
+        const response = this.stage(items, id, new Set(), !ticket);
+        let ready = false;
+        for (let attempt = 0; attempt < 8; attempt++) {
+          if (!hasNodeIdentity(this.model, id, identity)) return;
+          const revision = this.journal.revision;
+          if (ticket) {
+            const plan = reconcileReload(this.model, id, response, this.journal.since(ticket));
+            staged = plan.children;
+            previous = plan.previous;
+            removed = plan.removed;
+            for (const childId of plan.explicitRetained) {
+              const old = this.model.nodes.get(childId);
+              if (old && staged.nodes.get(childId)?.identity === old.identity && this.pending.has(old.identity)) {
+                throw new InvalidOperationError('Cannot replace children of a locally changed node with an active request.');
+              }
+            }
+          } else {
+            for (const childId of response.nodes.keys()) {
+              if (this.model.nodes.has(childId)) throw new DuplicateIdError(`Duplicate item ID: ${childId}.`);
+            }
+            staged = response;
           }
+          applySelection = this.prepareSelection?.(id, staged, removed, previous);
+          refresh = this.prepareReconciledRefresh(staged, removed);
+          if (!hasNodeIdentity(this.model, id, identity)) return;
+          if (revision === this.journal.revision) { ready = true; break; }
         }
-        staged = this.stage(items, id, previous ?? new Set());
-        if (previous) removed = new Set([...previous].filter((childId) => !staged.nodes.has(childId)));
-        applySelection = this.prepareSelection?.(id, staged, removed, previous);
-        if (!hasNodeIdentity(this.model, id, identity)) return;
+        if (!ready) throw new InvalidOperationError('Tree changed during reload validation.');
       } catch (error) {
         if (hasNodeIdentity(this.model, id, identity)) {
           this.states.set(id, { identity, state: { status: 'error', error } });
+          this.journal.record({});
           callSafely(() => config.onChildrenLoadError?.({ ...event, error }));
           this.notifyAsync();
         }
@@ -191,31 +285,38 @@ export class LazyLoading<TItem> {
       }
 
       const parent = this.model.nodes.get(id)!;
-      if (previous) {
-        parent.childIds.length = 0;
-        for (const childId of previous) {
-          const oldState = this.states.get(childId)?.state;
-          this.model.nodes.delete(childId);
-          this.states.delete(childId);
-          const replacement = staged.nodes.get(childId);
-          // Retained IDs keep settled load state, but old in-flight requests
-          // cannot update the newly created node instance.
-          if (replacement && oldState && (oldState.status === 'loaded' || oldState.status === 'error')) {
-            this.states.set(childId, { identity: replacement.identity, state: oldState });
-          }
+      const added: TreeListItemId[] = [];
+      const updated: TreeListItemId[] = [];
+      const parents: TreeListItemId[] = [id];
+      for (const [childId, node] of staged!.nodes) {
+        const old = this.model.nodes.get(childId);
+        if (!previous?.has(childId)) added.push(childId);
+        else if (old && !Object.is(old.item, node.item)) updated.push(childId);
+        if (old && (old.childIds.length !== node.childIds.length ||
+            old.childIds.some((child, index) => !Object.is(child, node.childIds[index]) && child !== node.childIds[index]))) {
+          parents.push(childId);
         }
       }
-      for (const [childId, node] of staged.nodes) this.model.nodes.set(childId, node);
-      for (const childId of staged.rootIds) parent.childIds.push(childId);
+      if (previous) {
+        parent.childIds.length = 0;
+        for (const childId of previous) if (!staged!.nodes.has(childId)) this.model.nodes.delete(childId);
+      }
+      for (const [childId, node] of staged!.nodes) this.model.nodes.set(childId, node);
+      for (const childId of staged!.rootIds) parent.childIds.push(childId);
       parent.childrenInitialized = true;
+      refresh?.();
       this.states.set(id, { identity, state: { status: 'loaded' } });
-      callSafely(applySelection);
-      const children = staged.rootIds.map((childId) =>
-        staged.nodes.get(childId)!.item as DeepReadonly<TItem>);
-      callSafely(() => config.onChildrenLoadSuccess?.({ ...event, children }));
-      this.notifyAsync();
+      this.journal.record({ added, removed: [...removed], updated, parents, loadedParents: [id] });
+      this.dispatch(() => {
+        callSafely(applySelection);
+        const children = staged!.rootIds.map((childId) =>
+          staged!.nodes.get(childId)!.item as DeepReadonly<TItem>);
+        callSafely(() => config.onChildrenLoadSuccess?.({ ...event, children }));
+        this.notifyAsync();
+      });
     } finally {
       this.pending.delete(identity);
+      if (ticket) this.journal.end(ticket);
     }
   }
 }

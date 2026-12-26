@@ -7,10 +7,12 @@ import type { DeepReadonly } from '../types/read-api.js';
 import { ConfigurationError, DuplicateIdError, InvalidOperationError, InvalidParentError, ItemNotFoundError } from './errors.js';
 import { TreeListExpansion } from './expansion.js';
 import { LazyLoading } from './lazy-loading.js';
+import { MutationJournal } from './mutation-journal.js';
 import { Selection } from './selection.js';
 import { buildTreeModel, readChildren, readId, type TreeModel } from './tree-model.js';
 
 export class TreeListCore<TItem> extends TreeListExpansion<TItem> {
+  private readonly journal = new MutationJournal();
   private readonly selection: Selection<TItem>;
   private readonly lazy: LazyLoading<TItem> | undefined;
 
@@ -29,24 +31,39 @@ export class TreeListCore<TItem> extends TreeListExpansion<TItem> {
           this.runAsyncCallback(apply);
         };
       }
+      this.selection.validateInsertion(children);
       const next = this.selection.prepareLoadedChildren(id, children);
       return next ? () => this.runAsyncCallback(() => this.selection.applyLoadedChildren(id, next)) : undefined;
-    }) : undefined;
+    }, this.journal, (action) => this.withNotificationScope(action)) : undefined;
     this.expansionCommitted();
   }
 
   override getState(): TreeListState {
+    // Refresh may invoke user predicates and commit reentrant mutations.
+    const loadStates = this.lazy?.snapshot();
     const state = super.getState();
     return {
       ...state,
       selectedIds: this.selection.ids(),
-      childrenLoadStateById: this.lazy?.snapshot() ?? state.childrenLoadStateById,
+      childrenLoadStateById: loadStates ?? state.childrenLoadStateById,
     };
   }
 
+  private assertRevision(revision: number): void {
+    if (this.journal.revision !== revision) throw new InvalidOperationError('Tree changed during validation.');
+  }
+
+  protected override prepareExpansionCommit(): () => void {
+    const revision = this.journal.revision;
+    const apply = this.lazy?.prepareRefresh() ?? (() => {});
+    this.assertRevision(revision);
+    return apply;
+  }
+
   protected override expansionCommitted(): void {
+    this.journal.record({});
     if (!this.lazy) return;
-    for (const id of this.getExpandedIds()) this.lazy.start(id);
+    for (const id of this.getExpandedIds()) this.lazy.start(id, false, true);
   }
 
   reloadChildren(id: TreeListItemId): Promise<void> {
@@ -58,6 +75,7 @@ export class TreeListCore<TItem> extends TreeListExpansion<TItem> {
   }
 
   addItem(item: TItem, parentId?: TreeListItemId | null, index?: number): DeepReadonly<TItem> {
+    const revision = this.journal.revision;
     const data = this.data;
     if (!data) throw new InvalidOperationError('Tree data configuration is unavailable.');
     const parentKey = parentId == null ||
@@ -89,16 +107,21 @@ export class TreeListCore<TItem> extends TreeListExpansion<TItem> {
     }
     this.selection.validateInsertion(staged);
     const next = parentKey === null ? undefined : this.selection.prepareLoadedChildren(parentKey, staged);
+    const refresh = this.lazy?.prepareRefresh(staged, parentKey ?? undefined);
+    this.assertRevision(revision);
     for (const [id, node] of staged.nodes) this.expansionModel.nodes.set(id, node);
     siblings.splice(position, 0, ...staged.rootIds);
     if (parent) parent.childrenInitialized = true;
+    refresh?.();
     const callback = next && parentKey !== null ? this.selection.commitLoadedChildren(parentKey, next) : undefined;
+    this.journal.record({ added: [...staged.nodes.keys()], parents: [parentKey] });
     this.expansionCommitted();
     this.publish(callback);
     return item as DeepReadonly<TItem>;
   }
 
   updateItem(id: TreeListItemId, updates: Partial<TItem>): DeepReadonly<TItem> {
+    const revision = this.journal.revision;
     const node = this.expansionModel.nodes.get(id);
     if (!node) throw new ItemNotFoundError(`Item not found: ${id}.`);
     const data = this.data!;
@@ -126,7 +149,12 @@ export class TreeListCore<TItem> extends TreeListExpansion<TItem> {
         keys.every((key) => Object.is(Reflect.get(candidate as object, key), Reflect.get(node.item as object, key)))) {
       return node.item as DeepReadonly<TItem>;
     }
-    this.expansionModel.nodes.set(id, { ...node, item: candidate });
+    const replacement = { ...node, item: candidate };
+    const refresh = this.lazy?.prepareRefresh({ nodes: new Map([[id, replacement]]), rootIds: [] });
+    this.assertRevision(revision);
+    this.expansionModel.nodes.set(id, replacement);
+    refresh?.();
+    this.journal.record({ updated: [id] });
     this.publish();
     return candidate as DeepReadonly<TItem>;
   }
@@ -152,6 +180,7 @@ export class TreeListCore<TItem> extends TreeListExpansion<TItem> {
     this.selection.prune(removed);
     this.pruneExpanded(removed);
     this.lazy?.forget(removed);
+    this.journal.record({ removed: [...removed], parents: [node.parentId] });
     this.publish();
     return items;
   }
@@ -161,12 +190,15 @@ export class TreeListCore<TItem> extends TreeListExpansion<TItem> {
   }
 
   private changeSelection(id: TreeListItemId, select: boolean): void {
+    const revision = this.journal.revision;
     const proposal = this.selection.propose(id, select);
+    this.assertRevision(revision);
     if (!proposal) return;
     if (this.selection.controlled) {
-      this.selection.emit(proposal.event);
+      this.withNotificationScope(() => this.invokeChange(() => this.selection.emit(proposal.event)));
     } else {
       this.selection.commit(proposal.ids);
+      this.journal.record({});
       this.publish(() => this.selection.emit(proposal.event));
     }
   }
@@ -183,14 +215,21 @@ export class TreeListCore<TItem> extends TreeListExpansion<TItem> {
     if (!state || typeof state !== 'object') {
       throw new ConfigurationError('Controlled state must be an object.');
     }
+    const revision = this.journal.revision;
     // Validate both fields before committing either one.
     const expanded = this.prepareExpansionUpdate(state);
     const selected = 'selectedIds' in state
       ? this.selection.prepareControlled(state.selectedIds!)
       : undefined;
+    const refresh = expanded && this.hasExpansionChange(expanded) ? this.prepareExpansionCommit() : undefined;
+    this.assertRevision(revision);
     const expansionChanged = expanded ? this.commitExpansionUpdate(expanded) : false;
     const selectionChanged = selected ? this.selection.commit(selected) : false;
-    if (expansionChanged) this.expansionCommitted();
+    if (selectionChanged) this.journal.record({});
+    if (expansionChanged) {
+      refresh?.();
+      this.expansionCommitted();
+    }
     if (expansionChanged || selectionChanged) this.publish();
   }
 }

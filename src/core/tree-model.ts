@@ -9,7 +9,7 @@ import {
   InvalidParentError,
 } from './errors.js';
 
-interface TreeNode<TItem> {
+export interface TreeNode<TItem> {
   readonly id: TreeListItemId;
   readonly identity: symbol;
   readonly item: TItem;

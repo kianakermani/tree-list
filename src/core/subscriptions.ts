@@ -1,8 +1,15 @@
 import { ConfigurationError } from './errors.js';
 
+type NotificationScope = { readonly observed: WeakSet<object>; readonly reported: Set<unknown> };
+
+function newScope(): NotificationScope {
+  return { observed: new WeakSet(), reported: new Set() };
+}
+
 /** Dispatches to a snapshot of the current subscriptions. */
 export class Subscriptions {
   private readonly listeners = new Set<{ listener: () => void }>();
+  private scope: NotificationScope | undefined;
 
   constructor(private readonly onAsyncError?: (error: AggregateError) => void) {
     if (onAsyncError !== undefined && typeof onAsyncError !== 'function') {
@@ -16,12 +23,37 @@ export class Subscriptions {
     return () => { this.listeners.delete(subscription); };
   }
 
+  /** Nested operations get their own scope; pending rejections retain only their scope. */
+  withScope<T>(action: () => T): T {
+    const previous = this.scope;
+    this.scope = newScope();
+    try { return action(); }
+    finally { this.scope = previous; }
+  }
+
+  private currentScope(): NotificationScope { return this.scope ?? newScope(); }
+
+  private reportOnce(scope: NotificationScope, error: unknown): void {
+    if (scope.reported.has(error)) return;
+    scope.reported.add(error);
+    this.reportAsync([error]);
+  }
+
+  /** Observe a returned thenable without delaying the synchronous operation. */
+  observeResult(result: unknown, scope = this.currentScope()): void {
+    if ((typeof result !== 'object' || result === null) && typeof result !== 'function') return;
+    if (scope.observed.has(result)) return;
+    scope.observed.add(result);
+    void Promise.resolve(result).catch((error: unknown) => this.reportOnce(scope, error));
+  }
+
   notify(): unknown[] {
+    const scope = this.currentScope();
     const errors: unknown[] = [];
     for (const { listener } of [...this.listeners]) {
-      try {
-        listener();
-      } catch (error) {
+      try { this.observeResult(listener(), scope); }
+      catch (error) {
+        scope.reported.add(error);
         errors.push(error);
       }
     }
@@ -44,32 +76,20 @@ export class Subscriptions {
 
   /** Run a callback after an asynchronous commit without changing its result. */
   runAsyncCallback(callback: () => unknown): void {
-    try {
-      const result = callback();
-      if (result !== undefined) {
-        void Promise.resolve(result).catch((error: unknown) => this.reportAsync([error]));
-      }
-    } catch (error) {
-      this.reportAsync([error]);
-    }
+    const scope = this.currentScope();
+    try { this.observeResult(callback(), scope); }
+    catch (error) { this.reportOnce(scope, error); }
   }
 
   /** Observe returned thenables without waiting for subscribers to finish. */
   notifyAsync(): void {
-    const seen = new Set<unknown>();
-    const report = (error: unknown): void => {
-      if (seen.has(error)) return;
-      seen.add(error);
-      this.reportAsync([error]);
-    };
+    const scope = this.currentScope();
     const errors: unknown[] = [];
     for (const { listener } of [...this.listeners]) {
-      try {
-        const result: unknown = listener();
-        if (result !== undefined) void Promise.resolve(result).catch(report);
-      } catch (error) {
-        if (!seen.has(error)) {
-          seen.add(error);
+      try { this.observeResult(listener(), scope); }
+      catch (error) {
+        if (!scope.reported.has(error)) {
+          scope.reported.add(error);
           errors.push(error);
         }
       }

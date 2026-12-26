@@ -117,7 +117,7 @@ describe('reload and retry', () => {
     });
     const obsolete = tree.reloadChildren('child');
     const replacement = tree.reloadChildren('root');
-    parent.resolve([{ id: 'child' }]);
+    parent.resolve([{ id: 'child', children: [] }]);
     await replacement;
     const current = tree.reloadChildren('child');
     expect(current).not.toBe(obsolete);

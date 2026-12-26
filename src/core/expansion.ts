@@ -78,16 +78,26 @@ export class TreeListExpansion<TItem> extends TreeListReader<TItem> {
     return this.subscriptions.subscribe(listener);
   }
 
-  protected publish(callback?: () => void): void {
-    const errors: unknown[] = [];
-    if (callback) {
-      try { callback(); } catch (error) { errors.push(error); }
-    }
-    const subscriberErrors = this.subscriptions.notify();
-    if (subscriberErrors.length > 0) {
-      throw new AggregateError([...errors, ...subscriberErrors], 'State notification failed.');
-    }
-    if (errors.length > 0) throw errors[0];
+  protected withNotificationScope<T>(action: () => T): T {
+    return this.subscriptions.withScope(action);
+  }
+
+  protected invokeChange(callback: () => unknown): void {
+    this.subscriptions.observeResult(callback());
+  }
+
+  protected publish(callback?: () => unknown): void {
+    this.withNotificationScope(() => {
+      const errors: unknown[] = [];
+      if (callback) {
+        try { this.invokeChange(callback); } catch (error) { errors.push(error); }
+      }
+      const subscriberErrors = this.subscriptions.notify();
+      if (subscriberErrors.length > 0) {
+        throw new AggregateError([...errors, ...subscriberErrors], 'State notification failed.');
+      }
+      if (errors.length > 0) throw errors[0];
+    });
   }
 
   protected pruneExpanded(removed: ReadonlySet<TreeListItemId>): void {
@@ -102,6 +112,9 @@ export class TreeListExpansion<TItem> extends TreeListReader<TItem> {
   protected publishAsync(): void {
     this.subscriptions.notifyAsync();
   }
+
+  /** Prepare potentially throwing work before committing expansion state. */
+  protected prepareExpansionCommit(): () => void { return () => {}; }
 
   /** Called after an effective expansion commit and before notifications. */
   protected expansionCommitted(): void {}
@@ -122,9 +135,11 @@ export class TreeListExpansion<TItem> extends TreeListReader<TItem> {
     };
 
     if (this.controlled) {
-      this.onChange?.(event);
+      this.withNotificationScope(() => this.invokeChange(() => this.onChange?.(event)));
     } else {
+      const apply = this.prepareExpansionCommit();
       this.expanded = next;
+      apply();
       this.expansionCommitted();
       this.publish(() => this.onChange?.(event));
     }
@@ -146,7 +161,10 @@ export class TreeListExpansion<TItem> extends TreeListReader<TItem> {
       throw new InvalidOperationError('Selection is not controlled by this expansion state.');
     }
     const next = this.prepareExpansionUpdate(state);
-    if (next && this.commitExpansionUpdate(next)) {
+    if (next && this.hasExpansionChange(next)) {
+      const apply = this.prepareExpansionCommit();
+      this.commitExpansionUpdate(next);
+      apply();
       this.expansionCommitted();
       this.publish();
     }
@@ -160,12 +178,16 @@ export class TreeListExpansion<TItem> extends TreeListReader<TItem> {
     return this.validateIds(state.expandedIds!, false);
   }
 
-  protected commitExpansionUpdate(next: Set<TreeListItemId>): boolean {
+  protected hasExpansionChange(next: Set<TreeListItemId>): boolean {
     const previousIds = this.orderedIds(this.expanded);
     const nextIds = this.orderedIds(next);
-    const unchanged = previousIds.length === nextIds.length &&
-      previousIds.every((id, index) => id === nextIds[index] || Object.is(id, nextIds[index]));
+    return previousIds.length !== nextIds.length ||
+      previousIds.some((id, index) => id !== nextIds[index] && !Object.is(id, nextIds[index]));
+  }
+
+  protected commitExpansionUpdate(next: Set<TreeListItemId>): boolean {
+    const changed = this.hasExpansionChange(next);
     this.expanded = next;
-    return !unchanged;
+    return changed;
   }
 }
