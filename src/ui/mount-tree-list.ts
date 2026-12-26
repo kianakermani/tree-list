@@ -27,6 +27,7 @@ export function mountTreeList<TItem>(
   }
   const radioPrefix = 'tree-list-radio-' + ++nextMountId;
   const actions = new WeakMap<Node, Action>();
+  const rows = new WeakMap<Node, TreeListItemId>();
   const reportError = createUIErrorReporter(options.onError);
   let destroyed = false;
   let scheduled = false;
@@ -107,6 +108,7 @@ export function mountTreeList<TItem>(
       if (context.disabled) element.dataset.selectionDisabled = 'true';
       const row = document.createElement('div');
       row.className = classes('tree-list__row', options.classNames?.row);
+      rows.set(row, id);
       const expandable = children.length > 0 || (loadState !== undefined && loadState.status !== 'loaded');
       if (expandable) {
         element.setAttribute('aria-expanded', String(context.expanded));
@@ -248,12 +250,36 @@ export function mountTreeList<TItem>(
     return !!element && element.nodeType === 1 && element.closest('[role="tree"]') === root;
   }
 
+  function invokeItemClick(id: TreeListItemId): void {
+    try {
+      const result: unknown = options.onItemClick?.({ itemId: id, item: tree.getItem(id) });
+      if (result !== undefined) void Promise.resolve(result).catch(reportError);
+    } catch (error) { reportError(error); }
+  }
+
   function handleClick(event: Event): void {
-    if (!ownsTarget(event.target)) return;
+    if (event.defaultPrevented || !ownsTarget(event.target)) return;
     let node = event.target as Node | null;
     while (node && node !== root) {
       const action = actions.get(node);
       if (action) { perform(action); return; }
+      const id = rows.get(node);
+      if (id !== undefined) {
+        if (options.onItemClick) invokeItemClick(id);
+        else if (selection.type === 'none') {
+          try {
+            const load = tree.getState().childrenLoadStateById.get(id);
+            if (tree.getChildIds(id)?.length || (load !== undefined && load.status !== 'loaded')) {
+              perform({ kind: 'expand', id });
+            }
+          } catch (error) { reportError(error); }
+        }
+        return;
+      }
+      // Custom interactive content owns its click behavior.
+      if (node.nodeType === 1 && (node as Element).matches(
+        'a[href], button, input, select, textarea, summary, [contenteditable], [role="button"], [role="link"]',
+      )) return;
       node = node.parentNode;
     }
   }
@@ -324,10 +350,8 @@ export function mountTreeList<TItem>(
           event.preventDefault();
           const load = tree.getState().childrenLoadStateById.get(id);
           if (load?.status === 'error') perform({ kind: 'retry', id });
-          else if (options.onItemClick) {
-            const result: unknown = options.onItemClick({ itemId: id, item: tree.getItem(id) });
-            if (result !== undefined) void Promise.resolve(result).catch(reportError);
-          } else if (itemElements.get(id)?.hasAttribute('aria-expanded')) perform({ kind: 'expand', id });
+          else if (options.onItemClick) invokeItemClick(id);
+          else if (itemElements.get(id)?.hasAttribute('aria-expanded')) perform({ kind: 'expand', id });
           break;
         }
       }
