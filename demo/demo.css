@@ -1,0 +1,102 @@
+:root {
+  color-scheme: light;
+  --page-bg: #f3f5f8;
+  --card-bg: #fff;
+  --text: #202936;
+  --muted: #526174;
+  --line: #cbd5e1;
+  --accent: #175cd3;
+}
+:root[data-page-theme="dark"] {
+  color-scheme: dark;
+  --page-bg: #101722;
+  --card-bg: #18212e;
+  --text: #f1f5f9;
+  --muted: #b6c3d3;
+  --line: #46566b;
+  --accent: #8dbbff;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-page-theme="system"] {
+    color-scheme: dark;
+    --page-bg: #101722;
+    --card-bg: #18212e;
+    --text: #f1f5f9;
+    --muted: #b6c3d3;
+    --line: #46566b;
+    --accent: #8dbbff;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--page-bg);
+  color: var(--text);
+  font: 1rem/1.55 system-ui, sans-serif;
+}
+.page { max-inline-size: 80rem; margin-inline: auto; padding: clamp(1rem, 3vw, 3rem); }
+.intro { max-inline-size: 48rem; }
+.eyebrow {
+  margin: 0;
+  color: var(--accent);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+h1, h2, p { margin-block: 0; }
+h1 { margin-block: 0.35rem 0.5rem; font-size: clamp(2rem, 4vw, 3.25rem); line-height: 1.15; }
+h2 { font-size: 1.4rem; line-height: 1.3; }
+.description, .card > p, footer { color: var(--muted); }
+.toolbar, .panel-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.65rem; }
+.toolbar { margin-block: 1.5rem; }
+.toolbar label, .panel-tools label { font-weight: 600; }
+select, .panel-tools button {
+  min-block-size: 2.5rem;
+  padding-inline: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--card-bg);
+  color: var(--text);
+  font: inherit;
+}
+.panel-tools button { cursor: pointer; }
+select:focus-visible, .panel-tools button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.examples {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 29rem), 1fr));
+  gap: 1.25rem;
+  align-items: start;
+}
+.card {
+  display: grid;
+  gap: 0.9rem;
+  min-inline-size: 0;
+  padding: clamp(1rem, 2vw, 1.5rem);
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--card-bg);
+}
+.tree-frame {
+  max-block-size: 27rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+  padding: 0.4rem;
+}
+.selection-summary {
+  display: grid;
+  gap: 0.2rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.selection-summary output {
+  color: var(--muted);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+footer { margin-block-start: 1.5rem; font-size: 0.875rem; }

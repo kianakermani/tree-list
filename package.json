@@ -45,7 +45,9 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "build": "npm run clean && tsc -p tsconfig.build.json && esbuild src/index.ts --bundle --platform=neutral --target=es2022 --format=esm --outfile=dist/index.js && esbuild src/index.ts --bundle --platform=neutral --target=es2022 --format=cjs --outfile=dist/index.cjs && esbuild src/ui/index.ts --bundle --platform=neutral --target=es2022 --format=esm --outfile=dist/ui.js && esbuild src/ui/index.ts --bundle --platform=neutral --target=es2022 --format=cjs --outfile=dist/ui.cjs && node scripts/copy-ui-css.mjs",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "typecheck:demo": "tsc -p tsconfig.demo.json",
+    "demo": "npm run build && npm run typecheck:demo && node scripts/serve-demo.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.28.2",
