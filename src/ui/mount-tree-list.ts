@@ -39,13 +39,48 @@ export function mountTreeList<TItem>(
   let visibleIds: TreeListItemId[] = [];
   let activeId: TreeListItemId | undefined;
 
+  // Measure the row, since a treeitem also contains its expanded descendants.
+  function revealRow(element: HTMLElement): void {
+    const row = element.firstElementChild as HTMLElement | null;
+    const window = document.defaultView;
+    if (!row || !window) return;
+    const bounds = row.getBoundingClientRect();
+    const delta = (start: number, end: number, min: number, max: number): number => {
+      if (start < min && end > max) return 0;
+      if (start < min) return start - min;
+      if (end > max) return end - max;
+      return 0;
+    };
+    for (let parent = element.parentElement; parent && parent !== document.documentElement; parent = parent.parentElement) {
+      if (parent === document.scrollingElement) break;
+      const style = window.getComputedStyle(parent);
+      const vertical = /^(auto|scroll|overlay)$/.test(style.overflowY || style.overflow) &&
+        parent.clientHeight > 0 && parent.scrollHeight > parent.clientHeight;
+      const horizontal = /^(auto|scroll|overlay)$/.test(style.overflowX || style.overflow) &&
+        parent.clientWidth > 0 && parent.scrollWidth > parent.clientWidth;
+      if (!vertical && !horizontal) continue;
+      const box = parent.getBoundingClientRect();
+      const top = box.top + parent.clientTop;
+      const left = box.left + parent.clientLeft;
+      const y = vertical ? delta(bounds.top, bounds.bottom, top, top + parent.clientHeight) : 0;
+      const x = horizontal ? delta(bounds.left, bounds.right, left, left + parent.clientWidth) : 0;
+      if (x || y) parent.scrollTo({ top: parent.scrollTop + y, left: parent.scrollLeft + x, behavior: 'instant' });
+      return;
+    }
+    // Let the browser handle the viewport when there is no scrolling ancestor.
+    row.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+  }
+
   function activate(id: TreeListItemId, focus: boolean): void {
     const element = itemElements.get(id);
     if (!element) return;
     if (activeId !== undefined) itemElements.get(activeId)?.setAttribute('tabindex', '-1');
     activeId = id;
     element.tabIndex = 0;
-    if (focus) element.focus({ preventScroll: true });
+    if (focus) {
+      element.focus({ preventScroll: true });
+      revealRow(element);
+    }
   }
 
   function render(): void {
@@ -192,6 +227,7 @@ export function mountTreeList<TItem>(
               (action.id === focusedAction.id || Object.is(action.id, focusedAction.id));
           })
         : undefined;
+      const activeChanged = nextActive !== activeId && !Object.is(nextActive, activeId);
       if (nextActive !== undefined) nextElements.get(nextActive)!.tabIndex = 0;
       root.replaceChildren(fragment);
       inputs = nextInputs;
@@ -202,7 +238,11 @@ export function mountTreeList<TItem>(
       activeId = nextActive;
       if (ownsFocus) {
         if (nextFocus && !nextFocus.matches(':disabled')) nextFocus.focus({ preventScroll: true });
-        else if (activeId !== undefined) itemElements.get(activeId)?.focus({ preventScroll: true });
+        else if (activeId !== undefined) {
+          const element = itemElements.get(activeId);
+          element?.focus({ preventScroll: true });
+          if (element && activeChanged) revealRow(element);
+        }
       }
     }
   }
