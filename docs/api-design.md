@@ -457,7 +457,7 @@ export declare function mountTreeList<TItem>(
 - کنترل‌های selection و expansion، `onItemClick` را اجرا نمی‌کنند.
 - کلیک روی Radio انتخاب‌شده، آن را deselect نمی‌کند.
 
-Core با `getInteractionMetadata()` تنظیم مؤثر و نرمال‌شدهٔ Selection را به‌صورت فقط‌خواندنی برمی‌گرداند. `isItemDisabled(id)` از predicate موجود استفاده می‌کند و برای ID ناموجود خطای `ItemNotFoundError` می‌دهد. در مرحلهٔ ۶C فقط typeهای UI از `tree-list/ui` صادر می‌شوند. `mountTreeList` قرارداد مرحلهٔ بعد است و هنوز پیاده‌سازی نشده است. گزینهٔ `onError` برای گزارش خطاهای UI با fallback به `console.error` در نظر گرفته شده است. مسیر CSS پس از ایجاد stylesheet واقعی به exports افزوده می‌شود.
+Core با `getInteractionMetadata()` تنظیم مؤثر و نرمال‌شدهٔ Selection را به‌صورت فقط‌خواندنی برمی‌گرداند. `isItemDisabled(id)` از predicate موجود استفاده می‌کند و برای ID ناموجود خطای `ItemNotFoundError` می‌دهد. متد `getChildIds(null)` شناسه‌های Root را برمی‌گرداند و برای parent ناموجود `undefined` می‌دهد. خروجی کپی است. در مرحلهٔ ۶D، `mountTreeList` ساختار قابل مشاهده و محتوای آیتم‌ها را رندر می‌کند و با تغییر Core به‌روز می‌شود. کنترل‌های انتخاب و Expansion و ناوبری صفحه‌کلید در مراحل بعد پیاده‌سازی می‌شوند. گزینهٔ `onError` برای گزارش خطاهای UI با fallback به `console.error` در نظر گرفته شده است. مسیر CSS پس از ایجاد stylesheet واقعی به exports افزوده می‌شود.
 
 ## ۱۳. Callbackها، snapshot و Atomicity
 
@@ -677,6 +677,7 @@ export interface TreeList<TItem> {
   isItemDisabled(itemId: TreeListItemId): boolean;
   getState(): TreeListState;
   getItem(itemId: TreeListItemId): DeepReadonly<TItem>;
+  getChildIds(parentId: TreeListItemId | null): readonly TreeListItemId[] | undefined;
   getChildren(parentId: TreeListItemId | null): readonly DeepReadonly<TItem>[] | undefined;
   getAllItems(): readonly DeepReadonly<TItem>[];
   getParentId(itemId: TreeListItemId): TreeListItemId | null | undefined;

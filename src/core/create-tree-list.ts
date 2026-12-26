@@ -12,6 +12,7 @@ export type TreeList<TItem> = Pick<TreeListCore<TItem>,
   | 'getState'
   | 'getItem'
   | 'getChildren'
+  | 'getChildIds'
   | 'getAllItems'
   | 'getParentId'
   | 'getAncestors'

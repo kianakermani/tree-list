@@ -1,3 +1,4 @@
+export { mountTreeList } from './mount-tree-list.js';
 export type {
   MountedTreeList,
   TreeListRenderContext,

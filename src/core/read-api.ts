@@ -47,6 +47,13 @@ export class TreeListReader<TItem> {
     return node ? this.itemsFor(node.childIds) : undefined;
   }
 
+  /** Returns a copy of the direct child IDs, or undefined for a missing parent. */
+  getChildIds(parentId: TreeListItemId | null): readonly TreeListItemId[] | undefined {
+    if (parentId === null) return [...this.model.rootIds];
+    const node = this.model.nodes.get(parentId);
+    return node ? [...node.childIds] : undefined;
+  }
+
   getAllItems(): readonly DeepReadonly<TItem>[] {
     return this.snapshot(this.model.rootIds).map((entry) => entry.item as DeepReadonly<TItem>);
   }
