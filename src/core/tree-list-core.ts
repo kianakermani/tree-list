@@ -2,6 +2,7 @@ import type { TreeListControlledState } from '../types/expansion.js';
 import type { LazyLoadingConfig } from '../types/lazy-loading.js';
 import type { TreeListStateOptions } from '../types/selection.js';
 import type { TreeListState } from '../types/state.js';
+import type { TreeListInteractionMetadata } from '../types/interaction.js';
 import type { TreeListDataOptions, TreeListItemId } from '../types/tree-data.js';
 import type { DeepReadonly } from '../types/read-api.js';
 import { ConfigurationError, DuplicateIdError, InvalidOperationError, InvalidParentError, ItemNotFoundError } from './errors.js';
@@ -183,6 +184,14 @@ export class TreeListCore<TItem> extends TreeListExpansion<TItem> {
     this.journal.record({ removed: [...removed], parents: [node.parentId] });
     this.publish();
     return items;
+  }
+
+  getInteractionMetadata(): TreeListInteractionMetadata {
+    return this.selection.metadata();
+  }
+
+  isItemDisabled(id: TreeListItemId): boolean {
+    return this.selection.isItemDisabled(id);
   }
 
   getSelectedItems() {

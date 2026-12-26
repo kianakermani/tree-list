@@ -14,6 +14,7 @@ export type {
   TreeListStateOptions,
 } from './types/selection.js';
 export type { TreeListState, TreeListChildrenLoadState } from './types/state.js';
+export type { TreeListSelectionMode, TreeListInteractionMetadata } from './types/interaction.js';
 export type {
   LazyLoadingConfig,
   LazyLoadingOptions,

@@ -18,6 +18,8 @@ export type TreeList<TItem> = Pick<TreeListCore<TItem>,
   | 'getDescendants'
   | 'getSiblings'
   | 'getDepth'
+  | 'getInteractionMetadata'
+  | 'isItemDisabled'
   | 'getSelectedItems'
   | 'traverse'
   | 'expandItem'

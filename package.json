@@ -23,6 +23,16 @@
         "types": "./dist/types/index.d.ts",
         "default": "./dist/index.cjs"
       }
+    },
+    "./ui": {
+      "import": {
+        "types": "./dist/types/ui/index.d.ts",
+        "default": "./dist/ui.js"
+      },
+      "require": {
+        "types": "./dist/types/ui/index.d.ts",
+        "default": "./dist/ui.cjs"
+      }
     }
   },
   "files": [
@@ -32,12 +42,13 @@
     "clean": "node scripts/clean.mjs",
     "dev": "tsc --watch --noEmit -p tsconfig.json",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "build": "npm run clean && tsc -p tsconfig.build.json && esbuild src/index.ts --bundle --platform=neutral --target=es2022 --format=esm --outfile=dist/index.js && esbuild src/index.ts --bundle --platform=neutral --target=es2022 --format=cjs --outfile=dist/index.cjs",
+    "build": "npm run clean && tsc -p tsconfig.build.json && esbuild src/index.ts --bundle --platform=neutral --target=es2022 --format=esm --outfile=dist/index.js && esbuild src/index.ts --bundle --platform=neutral --target=es2022 --format=cjs --outfile=dist/index.cjs && esbuild src/ui/index.ts --bundle --platform=neutral --target=es2022 --format=esm --outfile=dist/ui.js && esbuild src/ui/index.ts --bundle --platform=neutral --target=es2022 --format=cjs --outfile=dist/ui.cjs",
     "test": "vitest run",
     "test:watch": "vitest"
   },
   "devDependencies": {
     "esbuild": "^0.28.2",
+    "jsdom": "^29.1.1",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   }

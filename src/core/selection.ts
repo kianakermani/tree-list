@@ -1,3 +1,4 @@
+import type { TreeListInteractionMetadata, TreeListSelectionMode } from '../types/interaction.js';
 import type { DeepReadonly } from '../types/read-api.js';
 import type { TreeListSelectionChange, TreeListStateOptions } from '../types/selection.js';
 import type { TreeListItemId } from '../types/tree-data.js';
@@ -67,6 +68,25 @@ export class Selection<TItem> {
       for (const id of this.selected) this.visitCascade(id, (child) => expanded.add(child));
       this.selected = expanded;
     }
+  }
+
+  /** Returns a detached, normalized view of the effective selection configuration. */
+  metadata(): TreeListInteractionMetadata {
+    let selection: TreeListSelectionMode;
+    switch (this.mode) {
+      case 'none': selection = { type: 'none' }; break;
+      case 'independent':
+      case 'cascade': selection = { type: 'checkbox', mode: this.mode }; break;
+      case 'tree':
+      case 'siblings': selection = { type: 'radio', scope: this.mode }; break;
+    }
+    return Object.freeze({ selection: Object.freeze(selection) });
+  }
+
+  isItemDisabled(id: TreeListItemId): boolean {
+    const node = this.model.nodes.get(id);
+    if (!node) throw new ItemNotFoundError(`Item not found: ${id}.`);
+    return this.isDisabled(node.item);
   }
 
   private validateIds(ids: readonly TreeListItemId[], initial: boolean): Set<TreeListItemId> {

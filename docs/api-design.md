@@ -411,20 +411,28 @@ export interface TreeListRenderContext<TItem> {
   readonly expanded: boolean;
   readonly selected: boolean;
   readonly disabled: boolean;
+  readonly loadState: TreeListChildrenLoadState | undefined;
+}
+
+export interface TreeListUIClassNames {
+  root?: string;
+  item?: string;
+  row?: string;
+  group?: string;
+  expandControl?: string;
+  selectionControl?: string;
+  label?: string;
+  status?: string;
 }
 
 export interface TreeListUIOptions<TItem> {
   ariaLabel: string;
   getItemLabel: (item: DeepReadonly<TItem>) => string;
   dir?: 'ltr' | 'rtl' | 'auto';
-  renderItem?: (
-    item: DeepReadonly<TItem>,
-    context: TreeListRenderContext<TItem>,
-  ) => Node | string;
-  onItemClick?: (event: {
-    readonly itemId: TreeListItemId;
-    readonly item: DeepReadonly<TItem>;
-  }) => void;
+  classNames?: TreeListUIClassNames;
+  renderItem?: (item: DeepReadonly<TItem>, context: TreeListRenderContext<TItem>) => Node | string;
+  onItemClick?: (event: { readonly itemId: TreeListItemId; readonly item: DeepReadonly<TItem> }) => void;
+  onError?: (error: unknown) => void;
 }
 
 export interface MountedTreeList {
@@ -448,6 +456,8 @@ export declare function mountTreeList<TItem>(
 - کنترل selection فقط انتخاب و کنترل expansion فقط باز/بسته‌شدن را تغییر می‌دهد.
 - کنترل‌های selection و expansion، `onItemClick` را اجرا نمی‌کنند.
 - کلیک روی Radio انتخاب‌شده، آن را deselect نمی‌کند.
+
+Core با `getInteractionMetadata()` تنظیم مؤثر و نرمال‌شدهٔ Selection را به‌صورت فقط‌خواندنی برمی‌گرداند. `isItemDisabled(id)` از predicate موجود استفاده می‌کند و برای ID ناموجود خطای `ItemNotFoundError` می‌دهد. در مرحلهٔ ۶C فقط typeهای UI از `tree-list/ui` صادر می‌شوند. `mountTreeList` قرارداد مرحلهٔ بعد است و هنوز پیاده‌سازی نشده است. گزینهٔ `onError` برای گزارش خطاهای UI با fallback به `console.error` در نظر گرفته شده است. مسیر CSS پس از ایجاد stylesheet واقعی به exports افزوده می‌شود.
 
 ## ۱۳. Callbackها، snapshot و Atomicity
 
@@ -497,6 +507,15 @@ export type DeepReadonly<T> = T extends (...args: infer TArgs) => infer TResult
     : T extends object
       ? { readonly [TKey in keyof T]: DeepReadonly<T[TKey]> }
       : T;
+
+export type TreeListSelectionMode =
+  | { readonly type: 'none' }
+  | { readonly type: 'checkbox'; readonly mode: 'independent' | 'cascade' }
+  | { readonly type: 'radio'; readonly scope: 'tree' | 'siblings' };
+
+export interface TreeListInteractionMetadata {
+  readonly selection: TreeListSelectionMode;
+}
 
 export type TreeSelectionOptions =
   | false
@@ -607,20 +626,28 @@ export interface TreeListRenderContext<TItem> {
   readonly expanded: boolean;
   readonly selected: boolean;
   readonly disabled: boolean;
+  readonly loadState: TreeListChildrenLoadState | undefined;
+}
+
+export interface TreeListUIClassNames {
+  root?: string;
+  item?: string;
+  row?: string;
+  group?: string;
+  expandControl?: string;
+  selectionControl?: string;
+  label?: string;
+  status?: string;
 }
 
 export interface TreeListUIOptions<TItem> {
   ariaLabel: string;
   getItemLabel: (item: DeepReadonly<TItem>) => string;
   dir?: 'ltr' | 'rtl' | 'auto';
-  renderItem?: (
-    item: DeepReadonly<TItem>,
-    context: TreeListRenderContext<TItem>,
-  ) => Node | string;
-  onItemClick?: (event: {
-    readonly itemId: TreeListItemId;
-    readonly item: DeepReadonly<TItem>;
-  }) => void;
+  classNames?: TreeListUIClassNames;
+  renderItem?: (item: DeepReadonly<TItem>, context: TreeListRenderContext<TItem>) => Node | string;
+  onItemClick?: (event: { readonly itemId: TreeListItemId; readonly item: DeepReadonly<TItem> }) => void;
+  onError?: (error: unknown) => void;
 }
 
 export interface MountedTreeList {
@@ -646,6 +673,8 @@ export interface TreeListState {
 }
 
 export interface TreeList<TItem> {
+  getInteractionMetadata(): TreeListInteractionMetadata;
+  isItemDisabled(itemId: TreeListItemId): boolean;
   getState(): TreeListState;
   getItem(itemId: TreeListItemId): DeepReadonly<TItem>;
   getChildren(parentId: TreeListItemId | null): readonly DeepReadonly<TItem>[] | undefined;
