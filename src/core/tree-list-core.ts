@@ -35,7 +35,7 @@ export class TreeListCore<TItem> extends TreeListExpansion<TItem> {
       this.selection.validateInsertion(children);
       const next = this.selection.prepareLoadedChildren(id, children);
       return next ? () => this.runAsyncCallback(() => this.selection.applyLoadedChildren(id, next)) : undefined;
-    }, this.journal, (action) => this.withNotificationScope(action)) : undefined;
+    }, this.journal, (action) => this.withNotificationScope(action), (ids) => this.startExpandedLoads(ids)) : undefined;
     this.expansionCommitted();
   }
 
@@ -63,8 +63,13 @@ export class TreeListCore<TItem> extends TreeListExpansion<TItem> {
 
   protected override expansionCommitted(): void {
     this.journal.record({});
+    this.startExpandedLoads();
+  }
+
+  private startExpandedLoads(ids?: Iterable<TreeListItemId>): void {
     if (!this.lazy) return;
-    for (const id of this.getExpandedIds()) this.lazy.start(id, false, true);
+    const expanded = new Set(this.getExpandedIds());
+    for (const id of ids ?? expanded) if (expanded.has(id)) this.lazy.start(id, false, true);
   }
 
   reloadChildren(id: TreeListItemId): Promise<void> {

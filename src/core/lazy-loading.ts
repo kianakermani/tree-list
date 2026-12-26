@@ -35,6 +35,7 @@ export class LazyLoading<TItem> {
     ) => (() => void) | undefined,
     private readonly journal = new MutationJournal(),
     private readonly dispatch: (action: () => void) => void = (action) => action(),
+    private readonly onChildrenCommitted: (ids: Iterable<TreeListItemId>) => void = () => {},
   ) {
     const config = options as Partial<LazyLoadingOptions<TItem>>;
     if (config.hasChildren !== undefined || config.loadChildren !== undefined ||
@@ -312,6 +313,8 @@ export class LazyLoading<TItem> {
         const children = staged!.rootIds.map((childId) =>
           staged!.nodes.get(childId)!.item as DeepReadonly<TItem>);
         callSafely(() => config.onChildrenLoadSuccess?.({ ...event, children }));
+        // A newly ingested node may already be expanded by controlled state.
+        this.onChildrenCommitted(staged!.nodes.keys());
         this.notifyAsync();
       });
     } finally {
