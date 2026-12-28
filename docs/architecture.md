@@ -1,93 +1,31 @@
-# معماری اولیه Tree List
+# معماری Tree List
 
-## هدف و دامنه
+## هدف و مرز لایه‌ها
 
-Tree List یک کتابخانهٔ Tree View برای داده‌های سلسله‌مراتبی است. این سند مرز لایه‌ها و زیرساخت را ثبت می‌کند؛ API عمومی و جزئیات پیاده‌سازی رفتارها در این مرحله تعریف نمی‌شوند.
+Tree List یک کتابخانهٔ TypeScript برای داده‌های سلسله‌مراتبی است. API عمومی در [راهنمای API](api-design.md) توضیح داده شده است.
 
-## ساختار فعلی و مسئولیت‌ها
+- **Core (`src/core/`)** مدل درخت، اعتبارسنجی، خواندن و تغییر داده، Selection، Expansion و Lazy Loading را مدیریت می‌کند. این لایه به DOM یا فریم‌ورک وابسته نیست.
+- **Types (`src/types/`)** قراردادهای داده و وضعیت مشترک را نگه می‌دارد.
+- **UI (`src/ui/`)** با DOM، رویدادهای صفحه‌کلید، ARIA و CSS کار می‌کند. وضعیت تعاملی از Core خوانده می‌شود و عملیات از طریق API آن انجام می‌گیرند.
+- **Tests (`tests/`)** شامل تست‌های Core در Node، تست‌های UI در jsdom و fixtureهای مصرف‌کنندهٔ TypeScript است.
+- **Demo (`demo/`)** دو نمونهٔ مستقل را با exportهای عمومی بسته اجرا می‌کند.
 
-```text
-src/
-  index.ts                 # نقطهٔ ورود عمومی package؛ فعلاً بدون export محصول
-scripts/
-  clean.mjs                # پاک‌سازی خروجی build
-docs/
-  phase-0.md               # تحلیل منبع و تصمیم‌های محصول
-  architecture.md          # مرزهای معماری و فرایند build
-tsconfig*.json             # تنظیمات strict و declarationهای TypeScript
-vitest.config.ts            # تنظیمات اولیهٔ تست واحد
-```
+جهت وابستگی از UI به API و typeهای Core است. Core هیچ import از UI ندارد. Adapterهای React و Vue در نسخهٔ فعلی ارائه نمی‌شوند.
 
-پوشهٔ خالی ساخته نشده است. هنگام اضافه‌شدن سورس واقعی، این مسئولیت‌ها در مسیرهای زیر تفکیک می‌شوند:
+## Build و خروجی بسته
 
-- **Core (`src/core/`):** مدل و رفتار دادهٔ درختی، expansion، selection، state و هماهنگی lazy loading. فقط TypeScript و دادهٔ plain؛ بدون DOM، browser API یا وابستگی به framework.
-- **UI (`src/ui/`):** رندر و تعامل UI پیش‌فرض، CSS و اتصال رویدادهای ورودی کاربر به عملیات Core. این لایه می‌تواند در صورت نیاز به DOM وابسته باشد، ولی مالک منطق داده و قوانین Tree نیست.
-- **Types (`src/types/`):** نوع‌های داخلی مشترک بین لایه‌ها. نوع‌های عمومی فقط هنگام طراحی API و با تصمیم جداگانه منتشر می‌شوند.
-- **Utils (`src/utils/`):** توابع عمومی کوچک و مستقل. این بخش نباید محل نگهداری قوانین اختصاصی Tree List یا منطق مدیریت State باشد و نباید به Core یا UI وابسته شود.
-- **Tests (`tests/`):** تست‌های واحد Core و بعداً تست‌های لایهٔ UI؛ محیط پایهٔ Vitest روی Node است و هیچ Browser DOM شبیه‌سازی‌شده‌ای نصب نشده است.
+`src/index.ts` ورودی Core و `src/ui/index.ts` ورودی UI است. مسیر `tree-list/ui/style.css` به stylesheet خروجی اشاره می‌کند.
 
-این مسیرها تا زمان داشتن فایل واقعی ایجاد نمی‌شوند.
+TypeScript با تنظیمات strict بررسی و declarationهای `dist/types/` را تولید می‌کند. اسکریپت `emit-cjs-declarations.mjs` گراف متناظر CommonJS را با پسوند `.d.cts` در `dist/types-cjs/` می‌سازد. شرط‌های import و require در `package.json` به declarationهای متناظر اشاره می‌کنند.
 
-## جهت مجاز وابستگی‌ها
+esbuild خروجی‌های ESM و CommonJS هر دو ورودی را می‌سازد. `scripts/clean.mjs` خروجی قبلی را پاک می‌کند و `copy-ui-css.mjs` stylesheet را کپی می‌کند. فرمان `npm run test:consumers` پس از build، مصرف بسته را با Node16 و NodeNext بررسی می‌کند.
 
-```text
-Types  ←  Core  ←  UI
-  ↑       ↑       ↑
-Utils ────┴───────┘
-```
+## تست
 
-- `types` به هیچ لایه‌ای وابسته نیست.
-- `utils` مستقل می‌ماند و به Core یا UI وابسته نمی‌شود.
-- `core` می‌تواند از `types` و `utils` استفاده کند، اما از UI، DOM و framework استفاده نمی‌کند.
-- `ui` می‌تواند Core و typeهای لازم را مصرف کند و رویدادهای کاربر را به آن وصل کند؛ منطق اصلی را دوباره پیاده‌سازی نمی‌کند.
-- تست‌ها می‌توانند هر لایه را وارد کنند؛ سورس کتابخانه به تست‌ها وابسته نیست.
-
-## مستقل ماندن Core
-
-Core با ورودی و خروجی داده‌ای کار خواهد کرد و در آینده برای async loading از قراردادهای داده و callback/promise استفاده می‌کند.
-
-در Core نباید به `window`، `document`، Node DOM، jQuery، JSX، React/Vue hooks یا lifecycleهای framework دسترسی باشد.
-
-تست Core در محیط Node این مرز را قابل بررسی نگه می‌دارد.
-
-## Adapterهای آینده
-
-Adapter احتمالی React یا Vue خارج از Core و خارج از این اسکلت است.
-
-Adapter مسئول اتصال Core به چرخهٔ عمر، سیستم واکنش‌پذیری و الگوی رندر فریم‌ورک مقصد است. همچنین باید تعاملات موردنیاز فریم‌ورک را به عملیات و رویدادهای Core متصل کند، بدون اینکه منطق اصلی Tree مانند مدل داده، selection، expansion و loading را مجدداً پیاده‌سازی کند.
-
-این مرحله هیچ Adapter یا API مربوط به آن را تعریف نمی‌کند.
-
-## زیرساخت TypeScript و Build
-
-TypeScript strict برای type-check و تولید declarationها انتخاب شده است. `esbuild` فقط تبدیل و bundle کردن JavaScript به دو فرمت ESM و CommonJS را انجام می‌دهد؛ Core هیچ dependency اجرایی نمی‌گیرد.
-
-این تفکیک به‌خاطر آن است که TypeScript 7 تنظیم `moduleResolution: Node10` برای پیکربندی CommonJS را حذف کرده است. TypeScript تنها ابزار موردنیاز برای type-check و `.d.ts` باقی می‌ماند و esbuild type-check یا declaration تولید نمی‌کند.
-
-- `tsconfig.json` گزینه‌های strict و ورودی سورس را نگه می‌دارد؛ `tsconfig.build.json` فقط declarationهای `dist/types/` را می‌سازد.
-- `esbuild` خروجی‌های `dist/index.js` (ESM) و `dist/index.cjs` (CommonJS) را می‌سازد؛ پسوند `.cjs` نوع ماژول را بدون فایل پیکربندی اضافی مشخص می‌کند.
-- `scripts/clean.mjs` خروجی قبلی را پیش از build حذف می‌کند.
-- `package.json` مسیرهای `exports`, `main`, `module` و `types` را به خروجی‌ها وصل می‌کند.
-- مسیر ورودی فعلی `src/index.ts` است و تا مرحلهٔ طراحی API عمداً export محصول ندارد.
-
-## زیرساخت تست
-
-Vitest برای Unit Test انتخاب شده است. در این مرحله فقط محیط Node و الگوی فایل‌های `tests/**/*.test.ts` تنظیم شده‌اند.
-
-گزینهٔ `passWithNoTests` موقتاً اجازه می‌دهد فرمان تست پیش از شروع پیاده‌سازی موفق باشد؛ هنوز تست رفتار Tree نوشته نشده است.
-
-پس از شروع پیاده‌سازی و اضافه‌شدن تست‌های واقعی، این گزینه باید حذف شود تا نبود فایل تست یا اجرا نشدن تست‌ها به‌عنوان موفقیت گزارش نشود.
+Vitest در حالت پیش‌فرض Node است. تست‌های UI با annotation فایل از jsdom استفاده می‌کنند. `npm test` تست‌های واقعی را اجرا می‌کند و نبود تست موفقیت محسوب نمی‌شود.
 
 ## مسیر توسعهٔ نسخهٔ اول
 
-ترتیب پیشنهادی برای پیاده‌سازی قابلیت‌های نسخهٔ اول:
+ترتیب برنامه‌ریزی‌شده شامل مدل Nested و Flat، خواندن، Expansion و Selection، CRUD و Traversal، Lazy Loading، UI و دسترس‌پذیری، و در پایان تست و مستندات بود. این قابلیت‌ها اکنون در محدودهٔ API فعلی پیاده‌سازی شده‌اند. جابه‌جایی نود موجود، Virtualization و Adapterهای فریم‌ورکی ارائه نمی‌شوند.
 
-1. طراحی مدل داده، شناسه‌ها و اعتبارسنجی ورودی‌های Nested و Flat.
-2. ساختار داخلی Core و پیاده‌سازی متدهای خواندنی.
-3. پیاده‌سازی Expansion، Selection و حالت‌های Controlled/Uncontrolled.
-4. پیاده‌سازی عملیات CRUD و Traversal.
-5. اضافه‌کردن قراردادها و رفتارهای Lazy Loading.
-6. ساخت UI پیش‌فرض، سفارشی‌سازی، Keyboard و ARIA.
-7. تست‌های تکمیلی، مستندات مصرف‌کننده و بررسی خروجی‌های Package.
-
-قابلیت‌های خارج از محدودهٔ نسخهٔ اول در [سند فاز صفر](phase-0.md) فهرست شده‌اند و این ترتیب تعهدی برای roadmap آینده ایجاد نمی‌کند.
+تصمیم‌های اولیهٔ دامنه در [سند فاز صفر](phase-0.md) حفظ شده‌اند.

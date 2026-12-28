@@ -3,6 +3,14 @@
   "version": "0.1.0",
   "description": "A framework-agnostic TypeScript tree view library",
   "private": true,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kianakermani/tree-list.git"
+  },
+  "bugs": {
+    "url": "https://github.com/kianakermani/tree-list/issues"
+  },
+  "homepage": "https://github.com/kianakermani/tree-list#readme",
   "type": "module",
   "keywords": [
     "typescript",
@@ -20,7 +28,7 @@
         "default": "./dist/index.js"
       },
       "require": {
-        "types": "./dist/types/index.d.ts",
+        "types": "./dist/types-cjs/index.d.cts",
         "default": "./dist/index.cjs"
       }
     },
@@ -30,7 +38,7 @@
         "default": "./dist/ui.js"
       },
       "require": {
-        "types": "./dist/types/ui/index.d.ts",
+        "types": "./dist/types-cjs/ui/index.d.cts",
         "default": "./dist/ui.cjs"
       }
     },
@@ -43,8 +51,9 @@
     "clean": "node scripts/clean.mjs",
     "dev": "tsc --watch --noEmit -p tsconfig.json",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "build": "npm run clean && tsc -p tsconfig.build.json && esbuild src/index.ts --bundle --platform=neutral --target=es2022 --format=esm --outfile=dist/index.js && esbuild src/index.ts --bundle --platform=neutral --target=es2022 --format=cjs --outfile=dist/index.cjs && esbuild src/ui/index.ts --bundle --platform=neutral --target=es2022 --format=esm --outfile=dist/ui.js && esbuild src/ui/index.ts --bundle --platform=neutral --target=es2022 --format=cjs --outfile=dist/ui.cjs && node scripts/copy-ui-css.mjs",
+    "build": "npm run clean && tsc -p tsconfig.build.json && node scripts/emit-cjs-declarations.mjs && esbuild src/index.ts --bundle --platform=neutral --target=es2022 --format=esm --outfile=dist/index.js && esbuild src/index.ts --bundle --platform=neutral --target=es2022 --format=cjs --outfile=dist/index.cjs && esbuild src/ui/index.ts --bundle --platform=neutral --target=es2022 --format=esm --outfile=dist/ui.js && esbuild src/ui/index.ts --bundle --platform=neutral --target=es2022 --format=cjs --outfile=dist/ui.cjs && node scripts/copy-ui-css.mjs",
     "test": "vitest run",
+    "test:consumers": "npm run build && node scripts/check-consumers.mjs",
     "test:watch": "vitest",
     "typecheck:demo": "tsc -p tsconfig.demo.json",
     "demo": "npm run build && npm run typecheck:demo && node scripts/serve-demo.mjs"

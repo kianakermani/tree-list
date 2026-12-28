@@ -11,11 +11,11 @@ Search، Filter، Drag & Drop، Virtualization، Indeterminate State، Viewها�
 ## ۲. مرز معماری و ورودی‌های package
 
 - `tree-list`: Core خالص TypeScript و مستقل از DOM، Browser API و Framework.
-- `tree-list/ui`: لایهٔ UI مبتنی بر DOM؛ مسئول Render، رویدادهای DOM، Keyboard Navigation، ARIA و وضعیت‌های نمایشی Loading، Error و Empty.
+- `tree-list/ui`: لایهٔ UI مبتنی بر DOM؛ مسئول Render، رویدادهای DOM، Keyboard Navigation، ARIA و وضعیت‌های Loading و Error.
 - UI از Core استفاده می‌کند و منطق ساختار درخت، selection، expansion و loading را دوباره پیاده‌سازی نمی‌کند.
 - هیچ API از React، Vue، JSX یا framework hooks در این دو قرارداد نسخهٔ اول وجود ندارد.
 
-نام subpathها پیشنهاد نهایی طراحی‌اند؛ در زمان پیاده‌سازی باید به exportهای package افزوده شوند.
+این مسیرها در exports بسته تعریف شده‌اند. stylesheet از مسیر `tree-list/ui/style.css` قابل واردکردن است.
 
 ## ۳. مدل داده و ورودی
 
@@ -43,13 +43,19 @@ export interface TreeListBaseOptions<TItem> {
 ### Nested Data — حالت پیش‌فرض
 
 ```ts
-type NestedDataOptions<TItem> = {
+type DeclaredChildren<T> = T extends unknown
+  ? 'children' extends keyof T ? T['children' & keyof T] : never
+  : never;
+
+export type NestedDataOptions<TItem> = {
   getParentId?: never;
   rootId?: never;
 } & (
-  TItem extends { children?: readonly unknown[] }
-    ? { getChildren?: (item: TItem) => readonly TItem[] | undefined }
-    : { getChildren: (item: TItem) => readonly TItem[] | undefined }
+  | { getChildren: (item: TItem) => readonly TItem[] | undefined }
+  | ([DeclaredChildren<TItem>] extends [never] ? never
+      : [DeclaredChildren<TItem>] extends [readonly TItem[] | undefined]
+        ? { getChildren?: (item: TItem) => readonly TItem[] | undefined }
+        : never)
 );
 ```
 
@@ -67,7 +73,7 @@ type FlatDataOptions<TItem> = {
 };
 ```
 
-تعریف `getParentId` حالت Flat را فعال می‌کند. استفادهٔ هم‌زمان از `getParentId` و accessor ورودی `getChildren` نامعتبر است. Root یک والد مجازی است؛ `rootId` پیش‌فرض `-1` است و نباید با ID واقعی آیتمی برابر باشد. `null`، `undefined` و `rootId` همگی والد Root را نشان می‌دهند. در ingest اولیه، `getParentId(item)` مرجع تعیین و اعتبارسنجی parent هر آیتم است؛ parent ناموجود خطاست و به Root تبدیل نمی‌شود. پس از ingest، رابطهٔ داخلی Core مرجع عملیات و getterهاست؛ Core فیلد parent آیتم‌های برنامه را برای بازنویسی رابطه تغییر نمی‌دهد. اگر برنامه فیلد parent جداگانه‌ای نگه می‌دارد، همگام‌سازی آن با `addItem` و `moveItem` بر عهدهٔ برنامه است.
+تعریف `getParentId` حالت Flat را فعال می‌کند. استفادهٔ هم‌زمان از `getParentId` و accessor ورودی `getChildren` نامعتبر است. Root یک والد مجازی است؛ `rootId` پیش‌فرض `-1` است و نباید با ID واقعی آیتمی برابر باشد. `null`، `undefined` و `rootId` همگی والد Root را نشان می‌دهند. در ingest اولیه، `getParentId(item)` مرجع تعیین و اعتبارسنجی parent هر آیتم است؛ parent ناموجود خطاست و به Root تبدیل نمی‌شود. پس از ingest، رابطهٔ داخلی Core مرجع عملیات و getterهاست؛ Core فیلد parent آیتم‌های برنامه را برای بازنویسی رابطه تغییر نمی‌دهد. اگر برنامه فیلد parent جداگانه‌ای نگه می‌دارد، همگام‌سازی آن با `addItem` بر عهدهٔ برنامه است. جابه‌جایی نود موجود پشتیبانی نمی‌شود.
 
 ترتیب هر گروه از خواهر/برادرها با ترتیب آرایهٔ ورودی تعیین می‌شود، حتی اگر آیتم فرزند پیش از والد آمده باشد. در ورودی اولیه، ID تکراری، self-parenting و هر circular reference با خطای مشخص رد می‌شوند.
 
@@ -99,6 +105,7 @@ export type TreeSelectionOptions =
     };
 
 export interface TreeListStateOptions<TItem> {
+  onAsyncSubscriberError?: (error: AggregateError) => void;
   selection?: TreeSelectionOptions;
   isItemDisabled?: (item: TItem) => boolean;
   defaultSelectedIds?: readonly TreeListItemId[];
@@ -136,7 +143,6 @@ export interface TreeListStateOptions<TItem> {
 - کلیک UI روی Radio انتخاب‌شده آن را لغو نمی‌کند؛ `deselectItem` از طریق API می‌تواند selection را خالی کند.
 - نسخهٔ اول Indeterminate ندارد.
 - اگر والد پیش از Lazy Loading انتخاب Cascade شده باشد، فرزندان واجدشرایطی که بعداً بارگذاری می‌شوند انتخاب می‌شوند.
-- Move، Cascade را دوباره محاسبه نمی‌کند.
 - `defaultSelectedIds` در حالت Cascade در آغاز با همان قواعد بالا گسترش داده می‌شود و Disabledها و زیر‌درختشان را رد می‌کند.
 
 ## ۵. Controlled و Uncontrolled State
@@ -193,6 +199,7 @@ export interface TreeList<TItem> {
   getState(): TreeListState;
   getItem(itemId: TreeListItemId): DeepReadonly<TItem>;
   getChildren(parentId: TreeListItemId | null): readonly DeepReadonly<TItem>[] | undefined;
+  getChildIds(parentId: TreeListItemId | null): readonly TreeListItemId[] | undefined;
   getAllItems(): readonly DeepReadonly<TItem>[];
   getParentId(itemId: TreeListItemId): TreeListItemId | null | undefined;
   getAncestors(itemId: TreeListItemId): readonly TreeListItemId[];
@@ -309,7 +316,7 @@ export interface TreeList<TItem> {
 - ID تکراری، رابطهٔ داخلی نامعتبر، parent داخلی ناموجود، self-parenting، چرخه یا هر خطای ساختاری دیگر نتیجه را نامعتبر می‌کند؛ Promise با خطای validation رد می‌شود و بارگذاری هیچ تغییر جزئی در ساختار نمی‌گذارد. پس از اعتبارسنجی کامل، ساختار درخت و load state با هم به‌روز می‌شوند. در Flat mode، آیتم‌های مستقیم نتیجه به parent درخواست‌شده متصل‌اند حتی اگر accessor `getParentId(item)` از payload برنامه مقدار دیگری گزارش کند؛ این اختلاف خطا نیست، Core فیلدهای آیتم را تغییر نمی‌دهد و رابطهٔ داخلی معیار عملیات و getterهاست.
 - درخواست‌های هم‌زمان یک ID ادغام می‌شوند و همان Promise فعال را استفاده می‌کنند؛ نودهای متفاوت می‌توانند هم‌زمان بارگذاری شوند.
 - Expand مجدد یا `reloadChildren` تا پایان درخواست فعال، درخواست موازی نمی‌سازد.
-- بستن نود، Disable شدن آن، update یا move درخواست فعال را لغو یا بی‌اعتبار نمی‌کند.
+- بستن نود، Disable شدن آن یا update درخواست فعال را لغو نمی‌کند. حذف یا جایگزینی هویت نود مانع اعمال نتیجهٔ قدیمی می‌شود.
 - حذف نود حین بارگذاری درخواست را الزاماً لغو نمی‌کند، ولی نتیجهٔ دیررس آن نادیده گرفته می‌شود.
 - Loading و Error فرزندان موفق قبلی را پاک نمی‌کنند. Reload موفق، زیر‌درخت cacheشدهٔ قبلی را جایگزین می‌کند؛ reload ناموفق Promise را با همان خطای loader یا validation رد می‌کند، زیر‌درخت قبلی را حفظ و load state را error می‌کند.
 - Reload برای نود ناموجود `ItemNotFoundError` و برای نودی که lazy loading روی آن فعال نیست `InvalidOperationError` می‌دهد.
@@ -322,7 +329,7 @@ export interface TreeList<TItem> {
 
 Callbackهای start/success/error فقط پس از commit تغییر state اجرا می‌شوند. اگر `loadChildren` یا validation نتیجه شکست بخورد، load state به `error` می‌رود و زیر‌درخت قبلی حفظ می‌شود. سپس `onChildrenLoadError` اجرا می‌شود و Promise بارگذاری با خطای اصلی Loader یا Validation reject می‌شود. خطای پرتاب‌شده از هر Lazy Loading callback (start/success/error) توسط Core جذب و نادیده گرفته می‌شود: نتیجهٔ load را عوض نمی‌کند و در این نسخه کانال گزارش جداگانه‌ای ندارد. پرتاب synchronous خود `loadChildren` نیز مانند Promise rejected به مسیر خطای Loader می‌رود. بنابراین خطای `onChildrenLoadError` خطای اصلی Promise را نمی‌پوشاند و هیچ callback exceptionای state commitشده را rollback نمی‌کند.
 
-## ۱۰. CRUD و جابه‌جایی
+## ۱۰. CRUD
 
 ```ts
 export interface TreeList<TItem> {
@@ -336,11 +343,6 @@ export interface TreeList<TItem> {
     updates: Partial<TItem>,
   ): DeepReadonly<TItem>;
   removeItem(itemId: TreeListItemId): readonly DeepReadonly<TItem>[];
-  moveItem(
-    itemId: TreeListItemId,
-    newParentId?: TreeListItemId | null,
-    index?: number,
-  ): DeepReadonly<TItem>;
 }
 ```
 
@@ -356,7 +358,7 @@ export interface TreeList<TItem> {
 
 ### updateItem
 
-- فقط اطلاعات همان آیتم با Shallow Merge تغییر می‌کند و روابط والد/فرزندی موجود حفظ می‌شود. `updateItem` نمی‌تواند فرزندان را اضافه، حذف، جایگزین یا جابه‌جا کند؛ تغییر ساختار فقط با `addItem`, `removeItem` و `moveItem` انجام می‌شود.
+- فقط اطلاعات همان آیتم با Shallow Merge تغییر می‌کند و روابط والد/فرزندی موجود حفظ می‌شود. `updateItem` نمی‌تواند فرزندان را اضافه، حذف، جایگزین یا جابه‌جا کند؛ تغییر ساختار با `addItem`، `removeItem` و نتیجهٔ بارگذاری فرزندان انجام می‌شود.
 - در Nested mode، Core child relationship حاصل از accessor پیکربندی‌شده (پیش‌فرض `children`) را هنگام ingest اولیه و ingest subtree جدید می‌گیرد. پس از ingest رابطهٔ داخلی مرجع است و accessor برای live reads یا نگهداری relationship فراخوانی نمی‌شود. هنگام `updateItem`، accessor فقط برای اعتبارسنجی candidate نسبت به child ID sequence فعلی اجرا می‌شود؛ اگر توالی تغییر کند، `InvalidOperationError` می‌دهد؛ اگر دقیقاً یکسان باشد، update مجاز است و رابطهٔ داخلی/زیرشاخه‌های Core تغییر نمی‌کنند. هیچ descendant از property آپدیت‌شده دوباره ingest نمی‌شود.
 - در Flat mode، رابطهٔ داخلی پدر/فرزند مرجع است و `updateItem` آن را تغییر نمی‌دهد، حتی اگر payload فیلد parent برنامه را عوض کند.
 - Core نام property نگهدارندهٔ ID را فرض نمی‌کند. پس از Shallow Merge، `getItemId` روی آیتم حاصل اجرا می‌شود؛ اگر ID حاصل با ID اصلی فرق داشته باشد، `InvalidOperationError` داده می‌شود و هیچ تغییری commit نمی‌شود. اگر ID یکسان بماند، update مجاز است. برای تغییر ID، آیتم را حذف و دوباره اضافه کنید.
@@ -374,16 +376,7 @@ export interface TreeList<TItem> {
 - نتیجهٔ Lazy Load مربوط به نودی که حذف شده پس از بازگشت کنار گذاشته می‌شود.
 - Entryهای `childrenLoadStateById` برای تمام نودهای حذف‌شده پاک می‌شوند؛ load state دیررسِ نتیجهٔ نودی که دیگر وجود ندارد دوباره ثبت نمی‌شود.
 
-### moveItem
-
-- آیتم به همراه تمام subtree منتقل می‌شود. حذف `newParentId` یا `null` یعنی Root؛ در Flat mode می‌توان `rootId` مجازی را نیز داد.
-- والد ناموجود `InvalidParentError` و انتقال زیر یکی از descendants خود `CircularReferenceError` می‌دهد.
-- بدون index به انتهای فرزندان مقصد می‌رود. index موقعیت نهایی در لیست مقصد است و باید عدد صحیح در بازهٔ `0..تعداد فعلی فرزندان مقصد` باشد؛ در جابه‌جایی داخل همان parent، شمارش پس از خارج‌کردن آیتم از موقعیت فعلی انجام می‌شود. مقدار نامعتبر `InvalidOperationError` می‌دهد.
-- انتقال به همان parent و موقعیت، بدون تغییر موفق است و callbackی اجرا نمی‌شود.
-- selection و expansion کل subtree حفظ می‌شود. Cascade پس از Move دوباره محاسبه نمی‌شود.
-- درخواست Lazy Load فعال با Move ادامه می‌یابد و نتیجه زیر همان node در parent جدید ثبت می‌شود.
-- تمام عملیات ساختاری atomic هستند.
-- آیتم منتقل‌شده به‌صورت `DeepReadonly<TItem>` بازگردانده می‌شود.
+جابه‌جایی نود موجود در نسخهٔ فعلی ارائه نمی‌شود.
 
 ## ۱۱. Traversal
 
@@ -457,7 +450,11 @@ export declare function mountTreeList<TItem>(
 - کنترل‌های selection و expansion، `onItemClick` را اجرا نمی‌کنند.
 - کلیک روی Radio انتخاب‌شده، آن را deselect نمی‌کند.
 
-Core با `getInteractionMetadata()` تنظیم مؤثر و نرمال‌شدهٔ Selection را به‌صورت فقط‌خواندنی برمی‌گرداند. `isItemDisabled(id)` از predicate موجود استفاده می‌کند و برای ID ناموجود خطای `ItemNotFoundError` می‌دهد. متد `getChildIds(null)` شناسه‌های Root را برمی‌گرداند و برای parent ناموجود `undefined` می‌دهد. خروجی کپی است. در مرحلهٔ ۶D، `mountTreeList` ساختار قابل مشاهده و محتوای آیتم‌ها را رندر می‌کند و با تغییر Core به‌روز می‌شود. کنترل‌های انتخاب و Expansion و ناوبری صفحه‌کلید در مراحل بعد پیاده‌سازی می‌شوند. گزینهٔ `onError` برای گزارش خطاهای UI با fallback به `console.error` در نظر گرفته شده است. stylesheet اختیاری از مسیر `tree-list/ui/style.css` در دسترس است.
+Core با `getInteractionMetadata()` تنظیم مؤثر Selection را برمی‌گرداند. `isItemDisabled(id)` از predicate موجود استفاده می‌کند و برای ID ناموجود خطا می‌دهد. `getChildIds(null)` شناسه‌های Root را برمی‌گرداند.
+
+`mountTreeList` ساختار قابل مشاهده را از Core می‌خواند و تغییرات subscription را در یک microtask رندر می‌کند. `renderItem` ممکن است چند بار فراخوانی شود و باید متن یا یک Node تازه و جدا از DOM برگرداند. `destroy()` subscription و listenerها را آزاد می‌کند و فقط DOM همان View را حذف می‌کند. خطاهای UI به `onError` یا در نبود آن به `console.error` می‌رسند.
+
+درخت از نقش‌های tree، treeitem و group، سطح و وضعیت Expansion و Selection استفاده می‌کند. کلیدهای بالا/پایین بین آیتم‌های قابل مشاهده حرکت می‌کنند؛ راست باز می‌کند یا به فرزند می‌رود و چپ می‌بندد یا به والد می‌رود. Home و End به ابتدا و انتها می‌روند. Space انتخاب را تغییر می‌دهد و Enter در خطای بارگذاری Retry، در غیر این صورت callback کلیک یا Expansion را اجرا می‌کند. کنترل‌های بومی رفتار صفحه‌کلید خود را حفظ می‌کنند. فوکوس با roving tabindex مدیریت می‌شود و هنگام حرکت، ردیف در صورت نیاز در ظرف پیمایش نمایان می‌شود.
 
 ### CSS و Theme
 
@@ -476,11 +473,15 @@ Core با `getInteractionMetadata()` تنظیم مؤثر و نرمال‌شده�
 
 ## ۱۳. Callbackها، snapshot و Atomicity
 
+`onAsyncSubscriberError` در options یک `AggregateError` دریافت می‌کند. خطاهای Promise برگشتی از subscriberها و callbackهای تغییر Selection/Expansion به این مسیر گزارش می‌شوند؛ مقدار پیش‌فرض `console.error` است. خطای خود گزارشگر نتیجهٔ عملیات را عوض نمی‌کند. خطای synchronous subscriberها پس از اجرای snapshot به caller می‌رسد؛ خطاهای callbackهای چرخهٔ Lazy Loading جذب می‌شوند.
+
 ترتیب هر operation تغییردهنده چنین است: اعتبارسنجی، commit اتمیک state نهایی و اثرهای داخلی، اجرای callbackهای عمومی، سپس notification به snapshot subscriberها. در Expansion که load را شروع می‌کند، commit شامل expanded state و `loading` است؛ `onChildrenLoadStart` بعد از commit اجرا می‌شود، سپس Loader فراخوانی می‌شود، بعد `onExpandedIdsChange` و در پایان subscriberها. خطای Lazy callback جذب می‌شود. callback عمومی synchronous است؛ خطایش پس از commit نگه داشته می‌شود تا subscriber snapshot کامل اجرا شود، سپس به caller می‌رسد و state را rollback نمی‌کند. اگر هم callback و هم subscriber خطا دهند، `AggregateError` هر دو نوع را در بر می‌گیرد. خطاهای subscriberها همیشه پس از اجرای تمام listenerهای snapshot در `AggregateError` گزارش می‌شوند. Controlled expansion request که هنوز با `setControlledState` پذیرفته نشده، commit یا load ایجاد نمی‌کند؛ خود setter commit می‌کند و subscribers را خبر می‌دهد، اما callback Expansion را تکرار نمی‌کند.
 
 در پایان Lazy Load نیز ابتدا نتیجه اعتبارسنجی می‌شود؛ موفقیت، ساختار درخت و load state را اتمیک commit می‌کند و شکست، `error` را commit کرده زیر‌درخت قبلی را حفظ می‌کند. سپس callback مربوط به success/error اجرا می‌شود (خطایش جذب می‌شود)، subscriberها notification می‌گیرند و Promise بر اساس نتیجهٔ اصلی Loader یا Validation resolve/reject می‌شود. خطای Lazy callback نتیجهٔ Promise را عوض نمی‌کند. عملیات ناموفق یا no-op موفق notificationی ندارد؛ controlled request به‌تنهایی چون state را تغییر نداده subscription notification نمی‌دهد.
 
 آرایه‌های ID در state و callback برای آیتم‌های موجود با ترتیب Depth-First Preorder ارائه می‌شوند. IDهای Controlled مربوط به آیتم‌های حذف‌شده در ورودی مالک باقی می‌مانند، در درخت فعلی جایگاهی ندارند و UI آن‌ها را نادیده می‌گیرد. در snapshot و payload callback، این IDهای stale پس از IDهای موجود و با ترتیب نسبی ورودی Controlled نمایش داده می‌شوند؛ این نمایش Core را مجاز به تغییر آرایهٔ مصرف‌کننده نمی‌کند. Callback، مجموعهٔ کامل درخواستی را با این تمایز گزارش می‌کند؛ `addedIds` و `removedIds` فقط delta membership همان درخواست هستند: IDهای موجود به ترتیب DFS و IDهای stale به ترتیب نسبی ورودی Controlled. داده‌های ساختاری callbackها Readonly هستند و تغییرشان نمی‌تواند relationship داخلی را تغییر دهد. `getState()` فقط `rootIds`, `expandedIds`, `selectedIds`, و load-state map دارد؛ ساختار کامل از getterها خوانده می‌شود.
+
+در Reload، تغییرات محلی ثبت‌شده پس از شروع درخواست بر پاسخ قدیمی اولویت دارند. حذف محلی نباید با پاسخ قدیمی بازگردد. در Nested، حذف property فرزندان یا مقدار `undefined` زیرشاخهٔ cacheشدهٔ نود حفظ‌شده را نگه می‌دارد؛ آرایهٔ صریح، حتی `[]`، دادهٔ جایگزین است. در Flat، پاسخ فرزندان مستقیم والد درخواست‌شده است و رابطه از payload والد خوانده نمی‌شود. نتیجهٔ نود حذف‌شده یا جایگزین‌شده اعمال نمی‌شود. تعارض اعتبارسنجی پیش از commit رد می‌شود.
 
 هر عملیات تغییردهنده atomic است: اعتبارسنجی پیش از commit انجام می‌شود، و در خطا هیچ تغییر ناقصی در ساختار، selection، expansion یا cache باقی نمی‌ماند. Snapshotهای state مستقل‌اند؛ تغییر container خروجی روی Core اثر ندارد. Core objectهای application را mutate نمی‌کند.
 
@@ -503,14 +504,14 @@ export class InvalidOperationError extends TreeListError {}
 | `DuplicateIdError` | ID آیتم تکراری در construction، add یا نتیجهٔ Lazy Load. | `tree.addItem({ id: existingId, name: 'Duplicate' });` |
 | `ItemNotFoundError` | متدی که وجود آیتم لازم دارد با ID ناموجود فراخوانی شده است. | `tree.removeItem(missingId);` |
 | `InvalidParentError` | parent لازم وجود ندارد یا برای ساختار موردنظر مجاز نیست. | `tree.addItem(item, missingParentId);` |
-| `CircularReferenceError` | ورودی اولیه، subtree جدید یا move چرخه می‌سازد. | `tree.moveItem('parent', 'its-descendant');` |
+| `CircularReferenceError` | ورودی اولیه یا subtree جدید چرخه می‌سازد. | افزودن یک آیتم به فرزندان خودش در ورودی Nested. |
 | `InvalidOperationError` | index/operation ناسازگار، تغییر ID در update، add به lazy parent هنوز بارگذاری‌نشده/loading، reload غیر-lazy یا ارسال فیلد Uncontrolled به `setControlledState`. | در مدلی با `getItemId: item => item.key`، `tree.updateItem(id, { key: anotherKey });` |
 
 همهٔ این classها مستقیماً از `TreeListError` ارث می‌برند. خطای خود `loadChildren` در load state و `onChildrenLoadError` با همان `unknown` ثبت می‌شود؛ خطای validation نتیجهٔ loader به خطای اختصاصی مناسب تبدیل می‌شود. خطاهای Lazy Loading callbackها جذب می‌شوند تا Promise نتیجهٔ Loader/Validation را حفظ کند؛ خطای callbackهای دیگر rollback ایجاد نمی‌کند و طبق قرارداد بخش Callbackها گزارش می‌شود.
 
 ## ۱۵. TypeScript API مرجع یکجا
 
-این بخش ترکیب typeهای عمومی پیشنهادی را نشان می‌دهد؛ در مرحلهٔ طراحی هیچ‌یک به فایل‌های سورس اضافه نشده‌اند.
+این بخش نمایی از API عمومی پیاده‌شده است. نوع‌های DOM از `tree-list/ui` صادر می‌شوند؛ سایر موارد از `tree-list` در دسترس‌اند.
 
 ```ts
 export type TreeListItemId = string | number;
@@ -542,13 +543,19 @@ export interface TreeListBaseOptions<TItem> {
   getItemId: (item: TItem) => TreeListItemId;
 }
 
+type DeclaredChildren<T> = T extends unknown
+  ? 'children' extends keyof T ? T['children' & keyof T] : never
+  : never;
+
 export type NestedDataOptions<TItem> = {
   getParentId?: never;
   rootId?: never;
 } & (
-  TItem extends { children?: readonly unknown[] }
-    ? { getChildren?: (item: TItem) => readonly TItem[] | undefined }
-    : { getChildren: (item: TItem) => readonly TItem[] | undefined }
+  | { getChildren: (item: TItem) => readonly TItem[] | undefined }
+  | ([DeclaredChildren<TItem>] extends [never] ? never
+      : [DeclaredChildren<TItem>] extends [readonly TItem[] | undefined]
+        ? { getChildren?: (item: TItem) => readonly TItem[] | undefined }
+        : never)
 );
 
 export interface FlatDataOptions<TItem> {
@@ -558,6 +565,7 @@ export interface FlatDataOptions<TItem> {
 }
 
 export interface TreeListStateOptions<TItem> {
+  onAsyncSubscriberError?: (error: AggregateError) => void;
   selection?: TreeSelectionOptions;
   isItemDisabled?: (item: TItem) => boolean;
   defaultSelectedIds?: readonly TreeListItemId[];
@@ -711,11 +719,6 @@ export interface TreeList<TItem> {
   addItem(item: TItem, parentId?: TreeListItemId | null, index?: number): DeepReadonly<TItem>;
   updateItem(itemId: TreeListItemId, updates: Partial<TItem>): DeepReadonly<TItem>;
   removeItem(itemId: TreeListItemId): readonly DeepReadonly<TItem>[];
-  moveItem(
-    itemId: TreeListItemId,
-    newParentId?: TreeListItemId | null,
-    index?: number,
-  ): DeepReadonly<TItem>;
   reloadChildren(parentId: TreeListItemId): Promise<void>;
 }
 
@@ -732,144 +735,79 @@ export declare function mountTreeList<TItem>(
 
 ## ۱۶. مثال‌ها
 
+برای import فایل CSS از bundler دارای پشتیبانی CSS استفاده کنید. در صورت نیاز declaration مربوط به *.css را به فایل ambient برنامه اضافه کنید.
+
 ### Nested و Cascade
 
 ```ts
-interface Department {
-  id: string;
-  name: string;
-  disabled?: boolean;
-  children?: readonly Department[];
-}
+import { createTreeList } from 'tree-list';
 
+interface Department { id: string; children?: readonly Department[] }
 const tree = createTreeList<Department>({
-  items: departments,
-  getItemId: (item) => item.id,
+  items: [{ id: 'engineering', children: [{ id: 'platform', children: [] }] }],
+  getItemId: item => item.id,
   selection: { type: 'checkbox', mode: 'cascade' },
-  defaultSelectedIds: ['engineering'],
   defaultExpandedIds: ['engineering'],
-  isItemDisabled: (item) => item.disabled === true,
-  onSelectedIdsChange: ({ selectedIds, addedIds, removedIds }) => {
-    console.log({ selectedIds, addedIds, removedIds });
-  },
 });
-
-tree.addItem({ id: 'platform', name: 'Platform' }, 'engineering');
-tree.moveItem('platform', undefined, 0);
+tree.selectItem('engineering');
+tree.addItem({ id: 'research', children: [] }, 'engineering');
 ```
 
 ### Flat Data
 
 ```ts
-interface FlatDepartment {
-  id: number;
-  parent: number | null;
-  name: string;
-}
+import { createTreeList } from 'tree-list';
 
-const flatTree = createTreeList<FlatDepartment>({
-  items: flatDepartments,
-  getItemId: (item) => item.id,
-  getParentId: (item) => item.parent,
-  rootId: -1,
-  selection: { type: 'radio' }, // scope پیش‌فرض tree است.
-});
-
-const ancestors = flatTree.getAncestors(12);
-const ordered = flatTree.getAllItems();
-const roots = flatTree.getChildren(null) ?? [];
-```
-
-### Radio با scope برابر siblings
-
-```ts
-interface RadioItem {
-  id: string;
-  children?: readonly RadioItem[];
-}
-
-const items: readonly RadioItem[] = [
-  { id: 'p1', children: [{ id: 'a' }, { id: 'b' }] },
-  { id: 'p2', children: [{ id: 'c' }, { id: 'd' }] },
-];
-
-let requestedIds: readonly TreeListItemId[] = [];
-const radio = createTreeList<RadioItem>({
-  items,
-  getItemId: (item) => item.id,
+interface Row { id: number; parent: number | null }
+const tree = createTreeList<Row>({
+  items: [{ id: 2, parent: 1 }, { id: 1, parent: null }],
+  getItemId: item => item.id,
+  getParentId: item => item.parent,
   selection: { type: 'radio', scope: 'siblings' },
-  selectedIds: ['a', 'c'],
-  onSelectedIdsChange: ({ selectedIds }) => { requestedIds = selectedIds; },
 });
-
-radio.selectItem('b');
-// requestedIds برابر ['b', 'c'] است.
-// در callback مربوط به selectItem:
-// addedIds برابر ['b'] و removedIds برابر ['a'] است.
-
-radio.setControlledState({ selectedIds: requestedIds });
-// وضعیت Controlled با مقدار درخواستی هماهنگ می‌شود.
-// callback دیگری اجرا نمی‌شود.
-
-radio.setControlledState({ selectedIds: ['a', 'b'] });
-// خطای ConfigurationError؛ چون a و b هم‌گروه هستند.
+console.log(tree.getChildren(null));
 ```
-
-همین قاعده برای `defaultSelectedIds` نیز برقرار است. انتخاب `a` و `c` معتبر است، زیرا parent مشترک ندارند.
 
 ### Controlled state
 
 ```ts
-let selectedIds: readonly TreeListItemId[] = [];
-let expandedIds: readonly TreeListItemId[] = [];
-let controlledTree: TreeList<Department> | undefined;
+import { createTreeList, type TreeList } from 'tree-list';
 
-controlledTree = createTreeList<Department>({
-  items: departments,
-  getItemId: (item) => item.id,
-  selectedIds,
-  expandedIds,
-  onSelectedIdsChange: ({ selectedIds: next }) => {
-    selectedIds = next;
-    controlledTree?.setControlledState({ selectedIds });
-  },
-  onExpandedIdsChange: ({ expandedIds: next }) => {
-    expandedIds = next;
-    controlledTree?.setControlledState({ expandedIds });
-  },
+interface Item { id: string; children?: readonly Item[] }
+let tree: TreeList<Item>;
+tree = createTreeList<Item>({
+  items: [{ id: 'root', children: [] }],
+  getItemId: item => item.id,
+  selectedIds: [],
+  onSelectedIdsChange: ({ selectedIds }) => tree.setControlledState({ selectedIds }),
 });
+tree.selectItem('root');
 ```
 
 ### Lazy Loading و UI
 
 ```ts
-interface Category {
-  id: string;
-  name: string;
-  hasChildren: boolean;
-}
+import { createTreeList } from 'tree-list';
+import { mountTreeList } from 'tree-list/ui';
+import 'tree-list/ui/style.css';
 
-const lazyTree = createTreeList<Category>({
-  items: categories,
-  getItemId: (item) => item.id,
+interface Category { id: string; name: string; lazy?: boolean }
+const tree = createTreeList<Category>({
+  items: [{ id: 'hardware', name: 'Hardware', lazy: true }],
+  getItemId: item => item.id,
   getChildren: () => undefined,
-  hasChildren: (item) => item.hasChildren,
-  loadChildren: async (item) => fetchChildren(item.id),
-  onChildrenLoadError: ({ parentId, error }) => {
-    console.error('Could not load', parentId, error);
-  },
+  hasChildren: item => item.lazy === true,
+  loadChildren: async () => [{ id: 'keyboard', name: 'Keyboard' }],
+  onChildrenLoadError: ({ error }) => console.error(error),
 });
-
-const view = mountTreeList(container, lazyTree, {
+const container = document.querySelector<HTMLElement>('#tree');
+if (!container) throw new Error('Missing #tree');
+const view = mountTreeList(container, tree, {
   ariaLabel: 'Categories',
-  getItemLabel: (item) => item.name,
-  dir: 'auto',
-  renderItem: (item) => item.name,
-  onItemClick: ({ item }) => console.log(item.id),
+  getItemLabel: item => item.name,
 });
-
-await lazyTree.reloadChildren('hardware');
-view.destroy();
+tree.expandItem('hardware');
+// Call view.destroy() when the view is no longer needed.
 ```
 
 ## ۱۷. خارج از محدوده نسخهٔ اول
