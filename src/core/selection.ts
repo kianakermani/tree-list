@@ -34,7 +34,8 @@ type SelectionProposal<TItem> = {
 export class Selection<TItem> {
   readonly controlled: boolean;
   private readonly mode: SelectionMode;
-  private readonly isDisabled: (item: TItem) => boolean;
+  private readonly disabledPredicate: (item: TItem) => boolean;
+  private readonly evaluatingDisabled = new Set<TItem>();
   private readonly onChange: TreeListStateOptions<TItem>['onSelectedIdsChange'];
   private selected: Set<TreeListItemId>;
 
@@ -57,7 +58,7 @@ export class Selection<TItem> {
     if (options.onSelectedIdsChange !== undefined && typeof options.onSelectedIdsChange !== 'function') {
       throw new ConfigurationError('onSelectedIdsChange must be a function.');
     }
-    this.isDisabled = options.isItemDisabled ?? (() => false);
+    this.disabledPredicate = options.isItemDisabled ?? (() => false);
     this.onChange = options.onSelectedIdsChange;
     const initial = options.selectedIds !== undefined
       ? options.selectedIds
@@ -81,6 +82,15 @@ export class Selection<TItem> {
       case 'siblings': selection = { type: 'radio', scope: this.mode }; break;
     }
     return Object.freeze({ selection: Object.freeze(selection) });
+  }
+
+  private isDisabled(item: TItem): boolean {
+    if (this.evaluatingDisabled.has(item) || this.evaluatingDisabled.size >= 32) {
+      throw new InvalidOperationError('Recursive isItemDisabled evaluation.');
+    }
+    this.evaluatingDisabled.add(item);
+    try { return this.disabledPredicate(item); }
+    finally { this.evaluatingDisabled.delete(item); }
   }
 
   isItemDisabled(id: TreeListItemId): boolean {
@@ -115,12 +125,20 @@ export class Selection<TItem> {
     return result;
   }
 
-  private visitCascade(id: TreeListItemId, visit: (id: TreeListItemId) => void): void {
+  private visitCascade(
+    id: TreeListItemId,
+    visit: (id: TreeListItemId) => void,
+    assertCurrent?: () => void,
+  ): void {
     const stack = [id];
     while (stack.length > 0) {
       const current = stack.pop()!;
       const node = this.model.nodes.get(current)!;
-      if (this.isDisabled(node.item)) continue;
+      const disabled = this.isDisabled(node.item);
+      // The predicate may have committed a nested operation. Check before
+      // reading the node or following any IDs from this traversal.
+      assertCurrent?.();
+      if (disabled) continue;
       visit(current);
       for (let index = node.childIds.length - 1; index >= 0; index--) {
         stack.push(node.childIds[index]!);
@@ -141,7 +159,7 @@ export class Selection<TItem> {
     return items;
   }
 
-  propose(id: TreeListItemId, select: boolean): SelectionProposal<TItem> | undefined {
+  propose(id: TreeListItemId, select: boolean, assertCurrent: () => void): SelectionProposal<TItem> | undefined {
     const node = this.model.nodes.get(id);
     if (!node) throw new ItemNotFoundError(`Item not found: ${id}.`);
     if (this.mode === 'none') return undefined;
@@ -155,7 +173,7 @@ export class Selection<TItem> {
       else next.delete(target);
     };
     if (this.mode === 'cascade') {
-      this.visitCascade(id, apply);
+      this.visitCascade(id, apply, assertCurrent);
     } else if (radio && select) {
       if (next.has(id)) return undefined;
       for (const previous of next) {

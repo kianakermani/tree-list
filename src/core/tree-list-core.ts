@@ -205,7 +205,7 @@ export class TreeListCore<TItem> extends TreeListExpansion<TItem> {
 
   private changeSelection(id: TreeListItemId, select: boolean): void {
     const revision = this.journal.revision;
-    const proposal = this.selection.propose(id, select);
+    const proposal = this.selection.propose(id, select, () => this.assertRevision(revision));
     this.assertRevision(revision);
     if (!proposal) return;
     if (this.selection.controlled) {

@@ -34,6 +34,7 @@ export function mountTreeList<TItem>(
   let unsubscribe: (() => void) | undefined;
   let inputs = new Map<TreeListItemId, HTMLInputElement>();
   let itemElements = new Map<TreeListItemId, HTMLElement>();
+  let labels = new Map<TreeListItemId, HTMLElement>();
   let itemIds = new WeakMap<Node, TreeListItemId>();
   let parents = new Map<TreeListItemId, TreeListItemId | null>();
   let visibleIds: TreeListItemId[] = [];
@@ -83,6 +84,36 @@ export function mountTreeList<TItem>(
     }
   }
 
+  // Match custom controls by an explicit key, an ID, or a unique semantic
+  // signature within the same item. Ambiguous controls fall back to the row.
+  function customFocusTarget(focused: Element, nextLabels: Map<TreeListItemId, HTMLElement>): HTMLElement | undefined {
+    let node: Node | null = focused;
+    let id: TreeListItemId | undefined;
+    while (node && node !== root) {
+      id = itemIds.get(node);
+      if (id !== undefined) break;
+      node = node.parentNode;
+    }
+    if (id === undefined) return undefined;
+    const previous = labels.get(id);
+    const next = nextLabels.get(id);
+    if (!previous?.contains(focused) || !next) return undefined;
+    const selector = 'button, input, select, textarea, a[href], summary, [tabindex], [contenteditable]';
+    const key = (element: Element): string => {
+      const explicit = element.getAttribute('data-tree-list-focus-key');
+      if (explicit !== null) return JSON.stringify([element.localName, 'key', explicit]);
+      if (element.id) return JSON.stringify([element.localName, 'id', element.id]);
+      const label = element.getAttribute('aria-label') ??
+        (element.matches('button, a[href], summary, [role="button"], [role="link"]') ? element.textContent : null);
+      return JSON.stringify([element.localName, 'attributes', element.getAttribute('type'),
+        element.getAttribute('name'), element.getAttribute('role'), element.getAttribute('contenteditable'), label]);
+    };
+    const identity = key(focused);
+    const oldMatches = [...previous.querySelectorAll(selector)].filter(element => key(element) === identity);
+    const newMatches = [...next.querySelectorAll<HTMLElement>(selector)].filter(element => key(element) === identity);
+    return oldMatches.length === 1 && newMatches.length === 1 ? newMatches[0] : undefined;
+  }
+
   function render(): void {
     const state = tree.getState();
     const expanded = new Set(state.expandedIds);
@@ -90,6 +121,7 @@ export function mountTreeList<TItem>(
     const fragment = document.createDocumentFragment();
     const nextInputs = new Map<TreeListItemId, HTMLInputElement>();
     const nextElements = new Map<TreeListItemId, HTMLElement>();
+    const nextLabels = new Map<TreeListItemId, HTMLElement>();
     const nextItemIds = new WeakMap<Node, TreeListItemId>();
     const nextParents = new Map<TreeListItemId, TreeListItemId | null>();
     const nextVisible: TreeListItemId[] = [];
@@ -173,6 +205,7 @@ export function mountTreeList<TItem>(
         row.appendChild(input);
       }
       const label = document.createElement('span');
+      nextLabels.set(id, label);
       label.className = classes('tree-list__label', options.classNames?.label);
       const content = options.renderItem ? options.renderItem(item, context) : labelText;
       if (typeof content === 'string') label.textContent = content;
@@ -226,19 +259,27 @@ export function mountTreeList<TItem>(
             return action?.kind === focusedAction.kind &&
               (action.id === focusedAction.id || Object.is(action.id, focusedAction.id));
           })
-        : undefined;
+        : ownsFocus && focused ? customFocusTarget(focused, nextLabels) : undefined;
       const activeChanged = nextActive !== activeId && !Object.is(nextActive, activeId);
       if (nextActive !== undefined) nextElements.get(nextActive)!.tabIndex = 0;
       root.replaceChildren(fragment);
       inputs = nextInputs;
       itemElements = nextElements;
+      labels = nextLabels;
       itemIds = nextItemIds;
       parents = nextParents;
       visibleIds = nextVisible;
       activeId = nextActive;
-      if (ownsFocus) {
-        if (nextFocus && !nextFocus.matches(':disabled')) nextFocus.focus({ preventScroll: true });
-        else if (activeId !== undefined) {
+      // A blur handler may have moved focus outside the tree during replacement.
+      const currentFocus = document.activeElement;
+      const focusAvailable = !currentFocus || currentFocus === document.body ||
+        currentFocus === document.documentElement || root.contains(currentFocus);
+      if (ownsFocus && focusAvailable) {
+        if (nextFocus && !nextFocus.matches(':disabled, [hidden]')) nextFocus.focus({ preventScroll: true });
+        const afterFocus = document.activeElement;
+        const stillAvailable = !afterFocus || afterFocus === document.body ||
+          afterFocus === document.documentElement || root.contains(afterFocus);
+        if (stillAvailable && (!nextFocus || afterFocus !== nextFocus) && activeId !== undefined) {
           const element = itemElements.get(activeId);
           element?.focus({ preventScroll: true });
           if (element && activeChanged) revealRow(element);
@@ -407,6 +448,7 @@ export function mountTreeList<TItem>(
     root.removeEventListener('keydown', handleKeyDown);
     inputs.clear();
     itemElements.clear();
+    labels.clear();
     parents.clear();
     visibleIds = [];
     activeId = undefined;
