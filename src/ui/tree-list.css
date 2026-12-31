@@ -1,17 +1,17 @@
 /* Tree List defaults. Override these properties on .tree-list or an explicit theme. */
 .tree-list {
   color-scheme: light;
-  --tree-list-text: #202936;
-  --tree-list-muted: #526174;
+  --tree-list-text: #202b3a;
+  --tree-list-muted: #49596d;
   --tree-list-bg: #ffffff;
-  --tree-list-hover-bg: #edf2f7;
-  --tree-list-selected-bg: #e0edff;
-  --tree-list-border: #cbd5e1;
+  --tree-list-hover-bg: #eef2f7;
+  --tree-list-selected-bg: #e1ebfc;
+  --tree-list-border: #c6d0dd;
   --tree-list-focus: #175cd3;
   --tree-list-accent: #175cd3;
-  --tree-list-disabled: #657386;
-  --tree-list-error: #a32020;
-  --tree-list-error-bg: #fff1f0;
+  --tree-list-disabled: #59697c;
+  --tree-list-error: #a12622;
+  --tree-list-error-bg: #fff2f0;
   --tree-list-indent: 1.25rem;
   --tree-list-row-height: 2.5rem;
   --tree-list-control-size: 1.75rem;
@@ -31,32 +31,32 @@
 .tree-list[data-tree-list-theme="dark"] {
   color-scheme: dark;
   --tree-list-text: #f1f5f9;
-  --tree-list-muted: #b6c3d3;
-  --tree-list-bg: #18212e;
-  --tree-list-hover-bg: #273548;
-  --tree-list-selected-bg: #233e63;
-  --tree-list-border: #46566b;
-  --tree-list-focus: #8dbbff;
-  --tree-list-accent: #8dbbff;
-  --tree-list-disabled: #a1afc0;
+  --tree-list-muted: #b7c4d5;
+  --tree-list-bg: #192331;
+  --tree-list-hover-bg: #263448;
+  --tree-list-selected-bg: #293d5b;
+  --tree-list-border: #47576c;
+  --tree-list-focus: #a1c5ff;
+  --tree-list-accent: #92baff;
+  --tree-list-disabled: #a5b3c5;
   --tree-list-error: #ffb4ab;
-  --tree-list-error-bg: #402528;
+  --tree-list-error-bg: #39282c;
 }
 
 @media (prefers-color-scheme: dark) {
   .tree-list:not([data-tree-list-theme]) {
     color-scheme: dark;
     --tree-list-text: #f1f5f9;
-    --tree-list-muted: #b6c3d3;
-    --tree-list-bg: #18212e;
-    --tree-list-hover-bg: #273548;
-    --tree-list-selected-bg: #233e63;
-    --tree-list-border: #46566b;
-    --tree-list-focus: #8dbbff;
-    --tree-list-accent: #8dbbff;
-    --tree-list-disabled: #a1afc0;
+    --tree-list-muted: #b7c4d5;
+    --tree-list-bg: #192331;
+    --tree-list-hover-bg: #263448;
+    --tree-list-selected-bg: #293d5b;
+    --tree-list-border: #47576c;
+    --tree-list-focus: #a1c5ff;
+    --tree-list-accent: #92baff;
+    --tree-list-disabled: #a5b3c5;
     --tree-list-error: #ffb4ab;
-    --tree-list-error-bg: #402528;
+    --tree-list-error-bg: #39282c;
   }
 }
 
@@ -106,7 +106,12 @@
 .tree-list .tree-list__label {
   min-inline-size: 0;
   padding-block-start: calc((var(--tree-list-row-control) - var(--tree-list-line-height)) / 2);
+  font-weight: 400;
   overflow-wrap: anywhere;
+}
+
+.tree-list .tree-list__item[aria-expanded] > .tree-list__row > .tree-list__label {
+  font-weight: 500;
 }
 
 .tree-list .tree-list__row:hover {
@@ -221,18 +226,52 @@
   align-items: center;
   flex-wrap: wrap;
   gap: var(--tree-list-gap);
-  margin-inline-start: var(--tree-list-indent);
-  padding: var(--tree-list-padding);
-  min-block-size: var(--tree-list-control-size);
+  margin-inline-start: calc(var(--tree-list-padding) + var(--tree-list-control-size) + var(--tree-list-gap));
+  padding-block: 0.25rem;
+  padding-inline: 0.375rem;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  font-weight: 400;
   color: var(--tree-list-muted);
   overflow-wrap: anywhere;
+}
+
+.tree-list .tree-list__row:has(> .tree-list__selection-control) + .tree-list__status {
+  margin-inline-start: calc(var(--tree-list-padding) + var(--tree-list-control-size) + 2 * var(--tree-list-gap) + var(--tree-list-input-size));
 }
 
 .tree-list .tree-list__status[data-load-state="error"] {
   color: var(--tree-list-error);
   background: var(--tree-list-error-bg);
-  border-inline-start: 2px solid var(--tree-list-error);
   border-radius: var(--tree-list-radius);
+}
+
+.tree-list .tree-list__status[data-load-state="error"]:hover {
+  background: color-mix(in srgb, var(--tree-list-error-bg) 88%, var(--tree-list-error));
+}
+
+.tree-list .tree-list__status .tree-list__retry {
+  min-block-size: var(--tree-list-control-size);
+  font-size: inherit;
+  line-height: inherit;
+  font-weight: 500;
+  color: inherit;
+  border-color: currentColor;
+  background: transparent;
+}
+
+.tree-list .tree-list__status .tree-list__retry:hover {
+  background: var(--tree-list-hover-bg);
+}
+
+.tree-list .tree-list__status[data-load-state="error"] .tree-list__retry:hover {
+  color: var(--tree-list-error);
+  background: var(--tree-list-error-bg);
+  background: color-mix(in srgb, var(--tree-list-error-bg) 80%, var(--tree-list-error));
+}
+
+.tree-list .tree-list__status .tree-list__retry:active {
+  background: var(--tree-list-selected-bg);
 }
 
 @media (pointer: coarse) {
@@ -292,6 +331,9 @@
   .tree-list .tree-list__selection-control {
     inline-size: 1.5rem;
     block-size: 1.5rem;
+  }
+  .tree-list .tree-list__row:has(> .tree-list__selection-control) + .tree-list__status {
+    margin-inline-start: calc(var(--tree-list-padding) + var(--tree-list-control-size) + 2 * var(--tree-list-gap) + 1.5rem);
   }
 }
 
