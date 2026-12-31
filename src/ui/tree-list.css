@@ -23,6 +23,8 @@
   --tree-list-focus-offset: 2px;
   box-sizing: border-box;
   min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow-x: auto;
   color: var(--tree-list-text);
   background: var(--tree-list-bg);
   font: inherit;
@@ -71,7 +73,7 @@
   align-items: flex-start;
   gap: var(--tree-list-gap);
   min-block-size: var(--tree-list-row-height);
-  min-inline-size: 0;
+  min-inline-size: calc(2 * var(--tree-list-padding) + var(--tree-list-control-size) + var(--tree-list-gap) + 8rem);
   --tree-list-line-height: 1.25rem;
   --tree-list-row-control: max(var(--tree-list-control-size), var(--tree-list-line-height));
   box-sizing: border-box;
@@ -104,10 +106,14 @@
 }
 
 .tree-list .tree-list__label {
-  min-inline-size: 0;
+  min-inline-size: 8rem;
   padding-block-start: calc((var(--tree-list-row-control) - var(--tree-list-line-height)) / 2);
   font-weight: 400;
   overflow-wrap: anywhere;
+}
+
+.tree-list .tree-list__row:has(> .tree-list__selection-control) {
+  min-inline-size: calc(2 * var(--tree-list-padding) + var(--tree-list-control-size) + 2 * var(--tree-list-gap) + var(--tree-list-input-size) + 8rem);
 }
 
 .tree-list .tree-list__item[aria-expanded] > .tree-list__row > .tree-list__label {
@@ -161,6 +167,7 @@
   border-inline-end: 2px solid currentColor;
   border-block-end: 2px solid currentColor;
   transform: translateX(-0.1875rem) rotate(-45deg);
+  margin-top: 5px;
 }
 
 .tree-list .tree-list__expand-control:dir(rtl)::before {

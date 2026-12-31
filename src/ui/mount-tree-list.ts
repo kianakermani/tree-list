@@ -45,7 +45,7 @@ export function mountTreeList<TItem>(
     const row = element.firstElementChild as HTMLElement | null;
     const window = document.defaultView;
     if (!row || !window) return;
-    const bounds = row.getBoundingClientRect();
+    let foundScroller = false;
     const delta = (start: number, end: number, min: number, max: number): number => {
       if (start < min && end > max) return 0;
       if (start < min) return start - min;
@@ -60,16 +60,17 @@ export function mountTreeList<TItem>(
       const horizontal = /^(auto|scroll|overlay)$/.test(style.overflowX || style.overflow) &&
         parent.clientWidth > 0 && parent.scrollWidth > parent.clientWidth;
       if (!vertical && !horizontal) continue;
+      foundScroller = true;
+      const bounds = row.getBoundingClientRect();
       const box = parent.getBoundingClientRect();
       const top = box.top + parent.clientTop;
       const left = box.left + parent.clientLeft;
       const y = vertical ? delta(bounds.top, bounds.bottom, top, top + parent.clientHeight) : 0;
       const x = horizontal ? delta(bounds.left, bounds.right, left, left + parent.clientWidth) : 0;
       if (x || y) parent.scrollTo({ top: parent.scrollTop + y, left: parent.scrollLeft + x, behavior: 'instant' });
-      return;
     }
     // Let the browser handle the viewport when there is no scrolling ancestor.
-    row.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+    if (!foundScroller) row.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
   }
 
   function activate(id: TreeListItemId, focus: boolean): void {
@@ -173,6 +174,9 @@ export function mountTreeList<TItem>(
       element.setAttribute('aria-label', labelText);
       element.className = classes('tree-list__item', options.classNames?.item);
       if (context.disabled) element.dataset.selectionDisabled = 'true';
+      if (context.disabled && selection.type !== 'none') {
+        element.setAttribute('aria-description', 'Selection unavailable');
+      }
       const row = document.createElement('div');
       row.className = classes('tree-list__row', options.classNames?.row);
       rows.set(row, id);
@@ -404,20 +408,20 @@ export function mountTreeList<TItem>(
           event.preventDefault();
           move(visibleIds[visibleIds.length - 1]);
           break;
-        case 'ArrowRight': {
-          event.preventDefault();
-          const state = tree.getState();
-          const children = tree.getChildIds(id) ?? [];
-          const load = state.childrenLoadStateById.get(id);
-          const expandable = children.length > 0 || (load !== undefined && load.status !== 'loaded');
-          if (expandable && !state.expandedIds.includes(id)) perform({ kind: 'expand', id });
-          else if (state.expandedIds.includes(id) && children.length) move(children[0]);
-          break;
-        }
+        case 'ArrowRight':
         case 'ArrowLeft': {
           event.preventDefault();
+          const direction = document.defaultView?.getComputedStyle(root).direction ||
+            root.closest('[dir]')?.getAttribute('dir');
+          const forward = event.key === (direction === 'rtl' ? 'ArrowLeft' : 'ArrowRight');
           const state = tree.getState();
-          if (state.expandedIds.includes(id) && itemElements.get(id)?.hasAttribute('aria-expanded')) {
+          if (forward) {
+            const children = tree.getChildIds(id) ?? [];
+            const load = state.childrenLoadStateById.get(id);
+            const expandable = children.length > 0 || (load !== undefined && load.status !== 'loaded');
+            if (expandable && !state.expandedIds.includes(id)) perform({ kind: 'expand', id });
+            else if (state.expandedIds.includes(id) && children.length) move(children[0]);
+          } else if (state.expandedIds.includes(id) && itemElements.get(id)?.hasAttribute('aria-expanded')) {
             perform({ kind: 'expand', id });
           } else move(parents.get(id));
           break;

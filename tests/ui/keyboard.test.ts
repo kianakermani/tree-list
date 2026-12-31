@@ -29,6 +29,55 @@ function host(): HTMLElement {
 afterEach(() => { document.body.replaceChildren(); vi.restoreAllMocks(); });
 
 describe('tree keyboard navigation', () => {
+  it.each([
+    { dir: 'ltr' as const, forward: 'ArrowRight', back: 'ArrowLeft' },
+    { dir: 'rtl' as const, forward: 'ArrowLeft', back: 'ArrowRight' },
+  ])('navigates branches and leaves in $dir', async ({ dir, forward, back }) => {
+    const tree = createTreeList(base);
+    const container = host();
+    const view = mountTreeList(container, tree, { ...ui, dir });
+    row(container, 'A').focus();
+    key(row(container, 'A'), forward);
+    await flush();
+    expect(tree.getState().expandedIds).toEqual(['A']);
+    key(row(container, 'A'), forward);
+    expect(document.activeElement).toBe(row(container, 'B'));
+    key(row(container, 'B'), forward);
+    await flush();
+    key(row(container, 'B'), forward);
+    expect(document.activeElement).toBe(row(container, 'C'));
+    key(row(container, 'C'), forward);
+    expect(document.activeElement).toBe(row(container, 'C'));
+    key(row(container, 'C'), back);
+    expect(document.activeElement).toBe(row(container, 'B'));
+    key(row(container, 'B'), back);
+    await flush();
+    expect(tree.getState().expandedIds).toEqual(['A']);
+    key(row(container, 'B'), back);
+    expect(document.activeElement).toBe(row(container, 'A'));
+    view.destroy();
+  });
+
+  it('describes unavailable selection while keeping disabled branches expandable', async () => {
+    const tree = createTreeList({ ...base, isItemDisabled: x => x.id === 'B' || !!x.disabled });
+    const container = host();
+    const view = mountTreeList(container, tree, ui);
+    row(container, 'A').focus();
+    key(row(container, 'A'), 'ArrowRight');
+    await flush();
+    const disabled = row(container, 'B');
+    expect(disabled.getAttribute('aria-description')).toBe('Selection unavailable');
+    expect(disabled.hasAttribute('aria-disabled')).toBe(false);
+    expect(disabled.querySelector('input')?.disabled).toBe(true);
+    disabled.focus();
+    key(disabled, 'ArrowRight');
+    await flush();
+    expect(tree.getState().expandedIds).toEqual(['A', 'B']);
+    key(row(container, 'B'), ' ');
+    expect(tree.getState().selectedIds).toEqual([]);
+    view.destroy();
+  });
+
   it('uses one roving tab stop and navigates visible preorder with arrows and Home/End', async () => {
     const tree = createTreeList(base);
     const container = host();

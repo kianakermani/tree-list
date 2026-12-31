@@ -3,60 +3,71 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Tree List playground</title>
+    <title>Tree List · Component playground</title>
     <link rel="stylesheet" href="/.build/main.css">
     <script type="module" src="/.build/main.js"></script>
   </head>
   <body>
     <main class="page">
-      <header class="intro">
-        <p class="eyebrow">Tree List / Playground</p>
-        <h1>Explore a workspace tree</h1>
-        <p class="description">Expand folders, select items and try the local lazy-loading examples. Each panel has its own tree state.</p>
+      <header class="site-header">
+        <span class="brand">Tree List</span>
+        <div class="appearance">
+          <label><span data-i18n="language">Language</span>
+            <select id="language"><option value="en">English</option><option value="fa">فارسی</option></select>
+          </label>
+          <label><span data-i18n="theme">Theme</span>
+            <select id="theme">
+              <option value="system" data-i18n="system">System</option>
+              <option value="light" data-i18n="light">Light</option>
+              <option value="dark" data-i18n="dark">Dark</option>
+            </select>
+          </label>
+        </div>
       </header>
-      <section class="toolbar" aria-label="Appearance">
-        <label for="theme">Theme</label>
-        <select id="theme">
-          <option value="system">System</option>
-          <option value="light">Light</option>
-          <option value="dark">Dark</option>
-        </select>
+      <section class="intro">
+        <p class="eyebrow" data-i18n="eyebrow">Component playground</p>
+        <h1 data-i18n="title">Explore Tree List</h1>
+        <p data-i18n="intro">A framework-agnostic tree view with selection, keyboard navigation and lazy loading. Explore two independent instances below.</p>
       </section>
       <div class="examples">
-        <section class="card" aria-labelledby="checkbox-title">
-          <div class="card-heading">
-            <div><p class="eyebrow">Example 01</p><h2 id="checkbox-title">Checkbox selection</h2></div>
+        <section class="example" aria-labelledby="checkbox-title">
+          <div class="example-heading">
+            <p class="eyebrow" data-i18n="example1">Example 01</p>
+            <h2 id="checkbox-title" data-i18n="checkbox">Checkbox selection</h2>
+            <p data-i18n="lazyHelp">Open Shared archive to load children. Remote reports fails once and offers Retry.</p>
           </div>
-          <p>Expand “Shared archive” for a successful load. “Remote reports” fails once; use Retry to load it.</p>
           <div class="panel-tools">
-            <label for="checkbox-mode">Mode</label>
-            <select id="checkbox-mode">
-              <option value="cascade">Cascade</option>
-              <option value="independent">Independent</option>
-            </select>
-            <button type="button" id="reset-checkbox">Reset</button>
+            <label><span data-i18n="mode">Mode</span>
+              <select id="checkbox-mode"><option value="cascade" data-i18n="cascade">Cascade</option><option value="independent" data-i18n="independent">Independent</option></select>
+            </label>
+            <label><span data-i18n="state">State</span>
+              <select id="checkbox-state"><option value="uncontrolled" data-i18n="uncontrolled">Uncontrolled</option><option value="controlled" data-i18n="controlled">Controlled</option></select>
+            </label>
+            <button type="button" id="reset-checkbox" data-i18n="reset">Reset</button>
           </div>
           <div class="tree-frame" id="checkbox-tree"></div>
-          <p class="selection-summary">Selected IDs <output id="checkbox-selection" aria-live="polite"></output></p>
+          <div class="selection-summary"><strong data-i18n="selected">Selected items</strong><output id="checkbox-selection" aria-live="polite"></output></div>
         </section>
-        <section class="card" aria-labelledby="radio-title">
-          <div class="card-heading">
-            <div><p class="eyebrow">Example 02</p><h2 id="radio-title">Radio selection</h2></div>
+        <section class="example" aria-labelledby="radio-title">
+          <div class="example-heading">
+            <p class="eyebrow" data-i18n="example2">Example 02</p>
+            <h2 id="radio-title" data-i18n="radio">Radio selection</h2>
+            <p data-i18n="radioHelp">Choose one item per sibling group or across the tree. Disabled items can still expand.</p>
           </div>
-          <p>Choose one item per sibling group or one item across the entire tree. Disabled items can still be expanded.</p>
           <div class="panel-tools">
-            <label for="radio-scope">Scope</label>
-            <select id="radio-scope">
-              <option value="siblings">Siblings</option>
-              <option value="tree">Tree</option>
-            </select>
-            <button type="button" id="reset-radio">Reset</button>
+            <label><span data-i18n="scope">Scope</span>
+              <select id="radio-scope"><option value="siblings" data-i18n="siblings">Siblings</option><option value="tree" data-i18n="tree">Tree</option></select>
+            </label>
+            <label><span data-i18n="state">State</span>
+              <select id="radio-state"><option value="uncontrolled" data-i18n="uncontrolled">Uncontrolled</option><option value="controlled" data-i18n="controlled">Controlled</option></select>
+            </label>
+            <button type="button" id="reset-radio" data-i18n="reset">Reset</button>
           </div>
           <div class="tree-frame" id="radio-tree"></div>
-          <p class="selection-summary">Selected IDs <output id="radio-selection" aria-live="polite"></output></p>
+          <div class="selection-summary"><strong data-i18n="selected">Selected items</strong><output id="radio-selection" aria-live="polite"></output></div>
         </section>
       </div>
-      <footer>Keyboard: use the arrow keys to navigate, Space to select, and Enter to activate or retry.</footer>
+      <footer data-i18n="keyboard">Use arrow keys to navigate and Space to select. To retry a failed load, focus its tree item and press Enter.</footer>
     </main>
   </body>
 </html>
