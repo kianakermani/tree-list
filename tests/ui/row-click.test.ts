@@ -63,14 +63,70 @@ describe('row content clicks', () => {
   );
 
   it.each([{ type: 'checkbox' } as const, { type: 'radio' } as const])(
-    'does not toggle expansion on content clicks with $type and no callback', selection => {
+    'toggles branches and activates leaves with $type', async selection => {
       const { tree, host, view } = mount({ ...base, selection });
       host.querySelector<HTMLElement>('.tree-list__label')!.click();
-      expect(tree.getState().expandedIds).toEqual([]);
+      expect(tree.getState().expandedIds).toEqual(['parent']);
       expect(tree.getState().selectedIds).toEqual([]);
+      await flush();
+      host.querySelectorAll<HTMLElement>('.tree-list__label')[1]!.click();
+      expect(tree.getState().selectedIds).toEqual(['child']);
+      await flush();
+      host.querySelectorAll<HTMLElement>('.tree-list__label')[1]!.click();
+      expect(tree.getState().selectedIds).toEqual(selection.type === 'checkbox' ? [] : ['child']);
+      await flush();
+      host.querySelector<HTMLElement>('.tree-list__label')!.click();
+      expect(tree.getState().expandedIds).toEqual([]);
       view.destroy();
     },
   );
+
+  it('keeps disabled leaves unselected and allows disabled branches to expand', async () => {
+    const { tree, host, view } = mount({
+      ...base, isItemDisabled: () => true, selection: { type: 'checkbox' },
+    });
+    host.querySelector<HTMLElement>('.tree-list__label')!.click();
+    expect(tree.getState().expandedIds).toEqual(['parent']);
+    await flush();
+    host.querySelectorAll<HTMLElement>('.tree-list__label')[1]!.click();
+    expect(tree.getState().selectedIds).toEqual([]);
+    view.destroy();
+  });
+
+  it('respects radio sibling scope on leaf clicks', async () => {
+    const { tree, host, view } = mount({
+      items: [
+        { id: 'p', children: [{ id: 'a' }, { id: 'b' }] },
+        { id: 'q', children: [{ id: 'c' }] },
+      ],
+      getItemId: item => item.id,
+      selection: { type: 'radio', scope: 'siblings' },
+      defaultExpandedIds: ['p', 'q'],
+    });
+    const clickLabel = (id: string) => [...host.querySelectorAll<HTMLElement>('.tree-list__label')]
+      .find(label => label.textContent === id)!.click();
+    clickLabel('a');
+    await flush();
+    clickLabel('c');
+    await flush();
+    clickLabel('b');
+    expect(tree.getState().selectedIds).toEqual(['b', 'c']);
+    view.destroy();
+  });
+
+  it('requests controlled selection without changing the displayed state', async () => {
+    const changed = vi.fn();
+    const { tree, host, view } = mount({
+      ...base, selection: { type: 'checkbox' }, expandedIds: ['parent'],
+      selectedIds: [], onSelectedIdsChange: changed,
+    });
+    host.querySelectorAll<HTMLElement>('.tree-list__label')[1]!.click();
+    await flush();
+    expect(changed).toHaveBeenCalledOnce();
+    expect(tree.getState().selectedIds).toEqual([]);
+    expect(host.querySelectorAll<HTMLInputElement>('input')[1]!.checked).toBe(false);
+    view.destroy();
+  });
 
   it('requests controlled expansion without changing the displayed state', async () => {
     const changed = vi.fn();

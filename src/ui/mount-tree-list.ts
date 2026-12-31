@@ -347,11 +347,13 @@ export function mountTreeList<TItem>(
       const id = rows.get(node);
       if (id !== undefined) {
         if (options.onItemClick) invokeItemClick(id);
-        else if (selection.type === 'none') {
+        else {
           try {
             const load = tree.getState().childrenLoadStateById.get(id);
             if (tree.getChildIds(id)?.length || (load !== undefined && load.status !== 'loaded')) {
               perform({ kind: 'expand', id });
+            } else if (selection.type !== 'none' && !tree.isItemDisabled(id)) {
+              perform({ kind: 'select', id });
             }
           } catch (error) { reportError(error); }
         }
